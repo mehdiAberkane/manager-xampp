@@ -19,6 +19,32 @@ function h(string $s): string
     return htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
 }
 
+// Nom d'hôte demandé, sans le port. Le vérifier protège contre le DNS rebinding : un site malveillant qui fait
+// pointer son propre domaine vers 127.0.0.1 arrive sur Apache avec son nom à lui dans l'en-tête Host.
+function requestHost(): string
+{
+    return strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''));
+}
+
+function isLocalClient(): bool
+{
+    return in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
+}
+
+function isLocalhostName(string $host): bool
+{
+    return in_array($host, ['localhost', '127.0.0.1', '[::1]'], true);
+}
+
+// Requête envoyée par une page de la même origine (ou tapée dans la barre d'adresse), pas par un autre site.
+function isSameOriginRequest(): bool
+{
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
+    $fetchSite = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? null;
+    return ($origin === null || $origin === 'http://' . ($_SERVER['HTTP_HOST'] ?? ''))
+        && ($fetchSite === null || $fetchSite === 'same-origin');
+}
+
 function projectNames(): array
 {
     $names = [];

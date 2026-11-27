@@ -71,6 +71,8 @@ input[type=search] { flex: 1; min-width: 200px; }
 .config .status { padding-top: 18px; white-space: nowrap; }
 .config .status a { color: var(--accent); }
 .link-btn { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: .8rem; }
+.inline-form { display: inline; }
+.sub .link-btn { color: var(--muted); font-size: inherit; text-decoration: underline; }
 .save-bar {
     position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--border);
     padding: 12px 24px; display: flex; justify-content: flex-end;

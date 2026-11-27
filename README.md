@@ -98,7 +98,9 @@ C'est la date du fichier le plus récent du dossier (et non celle du dossier lui
 
 Le scan complet prend plusieurs secondes sous Windows. Le résultat est donc mis en cache pendant 10 minutes (`CACHE_TTL`) dans le dossier temporaire du système (`htdocs-manager-cache.json`). Les versions sont mises en cache en même temps.
 
-Pour forcer une nouvelle analyse, cliquer sur **rafraîchir** en haut de page ou ouvrir `?refresh=1`.
+Pour forcer une nouvelle analyse, cliquer sur **rafraîchir** en haut de page. Ce bouton envoie un formulaire (POST) accepté seulement depuis la page elle-même, et au plus une fois toutes les 10 secondes (`REFRESH_COOLDOWN`) : un autre site ne peut pas faire tourner le scan en boucle.
+
+La liste des projets n'est servie qu'à cette machine, via `localhost`, `127.0.0.1` ou `[::1]` : un autre nom d'hôte reçoit une erreur 403 (protection contre le DNS rebinding). Elle est envoyée avec une `Content-Security-Policy`, `X-Frame-Options: DENY` et `nosniff`.
 
 ## Fichiers
 
