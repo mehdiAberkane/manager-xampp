@@ -156,6 +156,22 @@ function stackVersions(): array
     return ['XAMPP' => $xampp, 'PHP' => PHP_VERSION, $db[0] => $db[1]];
 }
 
+// Le cache est relu tel quel par la page : sa structure est vérifiée avant usage.
+function isValidCache(mixed $cache): bool
+{
+    if (!is_array($cache) || !is_int($cache['at'] ?? null)
+        || !is_array($cache['projects'] ?? null) || !is_array($cache['versions'] ?? null)) {
+        return false;
+    }
+    foreach ($cache['projects'] as $p) {
+        if (!is_array($p) || !is_string($p['name'] ?? null) || !is_string($p['tech'] ?? null)
+            || !is_int($p['mtime'] ?? null) || !is_int($p['files'] ?? null) || !is_bool($p['truncated'] ?? null)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function relativeDate(int $ts): string
 {
     $days = (int) floor((time() - $ts) / 86400);
@@ -171,6 +187,10 @@ function relativeDate(int $ts): string
 // Le scan complet est lent sous Windows : on garde le résultat en cache quelques minutes.
 $cacheFile = sys_get_temp_dir() . '/htdocs-manager-cache.json';
 $cache = is_file($cacheFile) ? json_decode((string) file_get_contents($cacheFile), true) : null;
+if (!isValidCache($cache)) {
+    // Fichier tronqué, d'une ancienne version ou modifié à la main : on refait le scan.
+    $cache = null;
+}
 
 // Le scan forcé passe par un POST envoyé depuis cette page : une balise <img> ou un lien sur un autre site
 // (qui ne peuvent faire qu'un GET, ou un POST d'une autre origine) ne peut plus le déclencher.
@@ -187,7 +207,7 @@ if (!$forceRefresh && $cache && time() - $cache['at'] < CACHE_TTL) {
     }
     $scannedAt = time();
     $versions = stackVersions();
-    @file_put_contents($cacheFile, json_encode(['at' => $scannedAt, 'projects' => $projects, 'versions' => $versions]));
+    writeFileAtomic($cacheFile, (string) json_encode(['at' => $scannedAt, 'projects' => $projects, 'versions' => $versions]));
 }
 $versions ??= $cache['versions'] ?? stackVersions();
 
