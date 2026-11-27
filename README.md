@@ -26,7 +26,7 @@ Le dashboard XAMPP d'origine reste accessible via le lien en haut de page (`/das
 
 ## Vhosts
 
-La page http://localhost/manager/config.php (lien **vhosts** en haut du manager) permet de donner un nom de domaine à chaque projet :
+La page http://manager.localhost/config.php (lien **vhosts** en haut du manager ; `http://localhost/manager/config.php` y redirige) permet de donner un nom de domaine à chaque projet :
 
 - **Nom de domaine** : par exemple `mon-projet.localhost`. Le bouton « Utiliser … » propose un nom à partir du dossier. Laisser vide pour supprimer le vhost.
 - **Dossier web** (optionnel) : sous-dossier servi par Apache, par exemple `public` pour Symfony ou Laravel (proposé automatiquement si `public/` existe).
@@ -41,6 +41,7 @@ Une fois enregistré, la fiche du projet ouvre `http://<domaine>/` dans un nouve
 - Le manager génère `apache/conf/extra/httpd-manager-vhosts.conf` et ajoute une fois pour toutes la ligne `IncludeOptional "conf/extra/httpd-manager-vhosts.conf"` à la fin de `httpd-vhosts.conf`.
 - Avant d'enregistrer, la conf est vérifiée avec `httpd.exe -t`. Si Apache la refuse, l'ancienne est remise en place et rien n'est modifié.
 - Un vhost `localhost` vers `htdocs` est toujours déclaré en premier, pour que http://localhost/ continue d'afficher le manager.
+- Un vhost `manager.localhost` vers le seul dossier `manager` est toujours déclaré ensuite : c'est l'adresse de la page de configuration.
 - **Apache doit être redémarré** pour prendre en compte les changements (XAMPP Control Panel → Apache → Stop puis Start). Un bandeau le rappelle tant que ce n'est pas fait : la conf générée pose une variable `MANAGER_VHOSTS` (hash de la conf) que la page compare à la conf enregistrée.
 
 ### Domaines
@@ -52,9 +53,13 @@ Une fois enregistré, la fiche du projet ouvre `http://<domaine>/` dans un nouve
 
 La page de configuration modifie la conf d'Apache, elle est donc :
 
-- accessible uniquement depuis la machine (`127.0.0.1` / `::1`) et via `localhost` (protection contre le DNS rebinding) ;
-- protégée par un jeton CSRF ;
+- servie sur **sa propre origine**, `manager.localhost` : les labs volontairement vulnérables de `htdocs`, servis sur `localhost`, ne peuvent pas la lire (ni son jeton CSRF), même avec une XSS ;
+- accessible uniquement depuis la machine (`127.0.0.1` / `::1`, `Require local`) et via son nom (protection contre le DNS rebinding) ;
+- protégée par un jeton CSRF, une session dédiée (`MANAGER_SESSID`, `HttpOnly`, `SameSite=Strict`) et un contrôle de `Origin` / `Sec-Fetch-Site` sur l'envoi du formulaire ;
+- envoyée avec une `Content-Security-Policy` stricte, `X-Frame-Options: DENY` et `X-Content-Type-Options: nosniff` ;
 - limitée aux dossiers existants de `htdocs`, avec des noms de domaine et des dossiers web validés.
+
+À l'installation, tant qu'Apache n'a pas chargé `manager.localhost`, la page reste ouverte sur `http://localhost/manager/config.php` : enregistrez, redémarrez Apache, puis rouvrez-la.
 
 ## Comment c'est calculé
 

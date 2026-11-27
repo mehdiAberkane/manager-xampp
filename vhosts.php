@@ -9,6 +9,10 @@ const VHOSTS_INCLUDE_IN = APACHE_DIR . '/conf/extra/httpd-vhosts.conf';
 const VHOSTS_INCLUDE = 'IncludeOptional "conf/extra/httpd-manager-vhosts.conf"';
 const HOSTS_FILE = 'C:/Windows/System32/drivers/etc/hosts';
 const HOST_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/';
+// La page de config a sa propre origine : un lab de htdocs (servi sur localhost) ne peut ni la lire ni la piloter.
+const MANAGER_HOST = 'manager.localhost';
+// À changer quand le gabarit de renderConf() change : le hash change aussi et le bandeau demande un redémarrage.
+const CONF_VERSION = '2';
 
 function h(string $s): string
 {
@@ -80,7 +84,7 @@ function validateVhosts(array $input, array $projects): array
         }
         if (!preg_match(HOST_PATTERN, $host) || strlen($host) > 253) {
             $errors[$project] = 'Nom de domaine invalide (ex. ' . suggestedHost($project) . ').';
-        } elseif ($host === 'localhost' || isset($usedHosts[$host])) {
+        } elseif ($host === 'localhost' || $host === MANAGER_HOST || isset($usedHosts[$host])) {
             $errors[$project] = "« $host » est déjà utilisé.";
         } elseif ($root !== '' && (!preg_match('#^[\w .-]+(/[\w .-]+)*$#u', $root)
                 || in_array('..', explode('/', $root), true) || !is_dir(ROOT . "/$project/$root"))) {
@@ -102,13 +106,15 @@ function validateVhosts(array $input, array $projects): array
 
 function configHash(array $vhosts): string
 {
-    return $vhosts ? substr(sha1(json_encode($vhosts)), 0, 12) : '';
+    return substr(sha1(CONF_VERSION . json_encode($vhosts)), 0, 12);
 }
 
 // Apache expose le hash de la conf chargée via SetEnv : s'il diffère, Apache n'a pas été redémarré.
+// Tant que la conf n'a jamais été générée (installation neuve), Apache ne pose pas la variable.
 function isApplied(array $vhosts): bool
 {
-    return ($_SERVER['MANAGER_VHOSTS'] ?? '') === configHash($vhosts);
+    $expected = is_file(VHOSTS_CONF) ? configHash($vhosts) : '';
+    return ($_SERVER['MANAGER_VHOSTS'] ?? '') === $expected;
 }
 
 function renderConf(array $vhosts): string
@@ -116,8 +122,9 @@ function renderConf(array $vhosts): string
     $htdocs = str_replace('\\', '/', realpath(ROOT));
     // Le vhost localhost est déclaré même sans aucun vhost : sinon un <VirtualHost *:80> écrit à la main
     // après l'include dans httpd-vhosts.conf deviendrait le vhost par défaut et prendrait http://localhost/.
-    // Sans vhost, le hash est vide : Apache ne pose pas la variable, ce que isApplied() attend.
-    $setEnv = $vhosts ? 'SetEnv MANAGER_VHOSTS ' . configHash($vhosts) : '# Aucun vhost : pas de MANAGER_VHOSTS.';
+    $hash = configHash($vhosts);
+    $managerHost = MANAGER_HOST;
+    $confVersion = CONF_VERSION;
     $conf = <<<CONF
         # Généré par htdocs manager (manager/config.php) : ne pas modifier à la main.
 
@@ -125,7 +132,19 @@ function renderConf(array $vhosts): string
         <VirtualHost *:80>
             ServerName localhost
             DocumentRoot "$htdocs"
-            $setEnv
+            SetEnv MANAGER_VHOSTS $hash
+            SetEnv MANAGER_CONF_VERSION {$confVersion}
+        </VirtualHost>
+
+        # Page de config du manager, sur sa propre origine : les labs servis sur localhost ne peuvent pas la lire.
+        <VirtualHost *:80>
+            ServerName $managerHost
+            DocumentRoot "$htdocs/manager"
+            DirectoryIndex config.php
+            SetEnv MANAGER_VHOSTS $hash
+            <Directory "$htdocs/manager">
+                Require local
+            </Directory>
         </VirtualHost>
 
         CONF;
