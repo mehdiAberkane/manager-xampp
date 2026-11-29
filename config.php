@@ -127,11 +127,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                            placeholder="<?= h(suggestedHost($project)) ?>" spellcheck="false" autocomplete="off">
                     <?php if (isset($errors[$project])): ?>
                         <div class="hint error"><?= h($errors[$project]) ?></div>
-                    <?php elseif ($host === ''): ?>
-                        <button type="button" class="link-btn suggest"
-                                data-root="<?= is_dir(ROOT . "/$project/public") ? 'public' : '' ?>">Utiliser <?= h(suggestedHost($project)) ?></button>
                     <?php elseif ($saved && needsHostsEntry($saved['host'])): ?>
                         <div class="hint warn">À ajouter dans le fichier hosts : 127.0.0.1 <?= h($saved['host']) ?></div>
+                    <?php endif; ?>
+                    <?php if (!isset($errors[$project])): ?>
+                        <!-- Toujours présent, affiché seulement quand le domaine est vide (voir le script plus bas). -->
+                        <button type="button" class="link-btn suggest" <?= $host !== '' ? 'hidden' : '' ?>
+                                data-root="<?= is_dir(ROOT . "/$project/public") ? 'public' : '' ?>">Utiliser <?= h(suggestedHost($project)) ?></button>
                     <?php endif; ?>
                 </td>
                 <td>
@@ -166,13 +168,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         rows.forEach(r => r.style.display = r.dataset.name.includes(term) ? '' : 'none');
     });
 
-    // « Utiliser xxx.localhost » remplit le domaine, et le dossier public/ s'il existe.
-    document.querySelectorAll('.suggest').forEach(btn => btn.addEventListener('click', () => {
+    // « Utiliser xxx.localhost » remplit le domaine, et le dossier public/ s'il existe. Le bouton se cache dès
+    // que le domaine est rempli et revient si on le vide.
+    document.querySelectorAll('.suggest').forEach(btn => {
         const [host, root] = btn.closest('tr').querySelectorAll('input');
-        host.value = host.placeholder;
-        if (!root.value) root.value = btn.dataset.root;
-        btn.remove();
-    }));
+        const toggle = () => btn.hidden = host.value.trim() !== '';
+        host.addEventListener('input', toggle);
+        btn.addEventListener('click', () => {
+            host.value = host.placeholder;
+            if (!root.value) root.value = btn.dataset.root;
+            toggle();
+        });
+    });
 </script>
 </body>
 </html>

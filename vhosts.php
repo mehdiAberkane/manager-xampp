@@ -98,17 +98,27 @@ function validUrl(string $url): bool
 
 function suggestedHost(string $project): string
 {
-    return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($project)), '-') . '.localhost';
+    // Les accents courants deviennent leur lettre de base (intl n'est pas activé dans XAMPP).
+    $name = strtr(mb_strtolower($project, 'UTF-8'), [
+        'à' => 'a', 'â' => 'a', 'ä' => 'a', 'á' => 'a', 'ã' => 'a', 'å' => 'a', 'æ' => 'ae', 'ç' => 'c',
+        'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e', 'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i',
+        'ñ' => 'n', 'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'ö' => 'o', 'õ' => 'o', 'ø' => 'o', 'œ' => 'oe',
+        'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ý' => 'y', 'ÿ' => 'y', 'ß' => 'ss',
+    ]);
+    $slug = trim(preg_replace('/[^a-z0-9]+/', '-', $name), '-');
+    // Un nom sans aucune lettre latine (ex. en japonais) donnerait « .localhost », qui n'est pas un domaine.
+    return ($slug !== '' ? $slug : 'projet') . '.localhost';
 }
 
 // Les *.localhost pointent déjà sur 127.0.0.1 dans les navigateurs ; les autres domaines doivent être dans le fichier hosts.
-function needsHostsEntry(string $host): bool
+function needsHostsEntry(string $host, ?string $hosts = null): bool
 {
     if (str_ends_with($host, '.localhost')) {
         return false;
     }
-    $hosts = (string) @file_get_contents(HOSTS_FILE);
-    return !preg_match('/^\s*(127\.0\.0\.1|::1)\s+([^#\n]*\s)?' . preg_quote($host, '/') . '(\s|$)/mi', $hosts);
+    $hosts ??= (string) @file_get_contents(HOSTS_FILE);
+    // Le nom peut être suivi d'un espace, d'un commentaire collé (« nom#note ») ou de la fin de ligne.
+    return !preg_match('/^\s*(127\.0\.0\.1|::1)\s+([^#\n]*\s)?' . preg_quote($host, '/') . '(?:\s|#|$)/mi', $hosts);
 }
 
 /**
