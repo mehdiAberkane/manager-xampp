@@ -133,6 +133,8 @@ function testApacheConfig(): array
     // Lancé depuis Apache, httpd.exe hérite de AP_PARENT_PID et se prend pour un processus enfant :
     // on retire les variables AP_* pour qu'il fasse un simple test de syntaxe.
     $env = array_filter(getenv(), fn($key) => !str_starts_with(strtoupper($key), 'AP_'), ARRAY_FILTER_USE_KEY);
+    // ['redirect', 1] (stderr vers stdout) est valide depuis PHP 7.4 mais absent des définitions de PHPStan.
+    // @phpstan-ignore argument.type
     $proc = proc_open([realpath(APACHE_DIR . '/bin/httpd.exe'), '-t'],
         [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, realpath(APACHE_DIR), $env);
     if (!is_resource($proc)) {
