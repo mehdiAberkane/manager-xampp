@@ -1,0 +1,8 @@
+# Le manager ne sert que ses pages (index.php, config.php) et leurs ressources (style.css, favicon.svg).
+# Le reste du dépôt n'a rien à faire sur le web : vhosts.json révèle les projets et leurs ports internes.
+# Refuser ici vaut pour localhost/manager/ comme pour manager.localhost. Les règles portent sur le fichier
+# lui-même (pas sur l'URL), donc la casse ou un point final ajouté sous Windows ne les contournent pas.
+# Le dossier tests/ a son propre .htaccess.
+<FilesMatch "^(vhosts\.json|.+\.(md|neon|ya?ml))$">
+    Require all denied
+</FilesMatch>

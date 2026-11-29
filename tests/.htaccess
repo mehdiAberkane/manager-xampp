@@ -1,0 +1,2 @@
+# Les tests se lancent en ligne de commande (php tests/run.php), jamais depuis le navigateur.
+Require all denied

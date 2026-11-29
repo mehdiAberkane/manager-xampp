@@ -59,6 +59,8 @@ La page de configuration modifie la conf d'Apache, elle est donc :
 - envoyée avec une `Content-Security-Policy` stricte, `X-Frame-Options: DENY` et `X-Content-Type-Options: nosniff` ;
 - limitée aux dossiers existants de `htdocs`, avec des noms de domaine et des dossiers web validés.
 
+Le dossier `manager` ne sert sur le web que ses pages et leurs ressources : son `.htaccess` refuse `vhosts.json` (projets, domaines, ports internes), les `.md`, `.neon` et `.yml`, et `tests/` a le sien.
+
 À l'installation, tant qu'Apache n'a pas chargé `manager.localhost`, la page reste ouverte sur `http://localhost/manager/config.php` : enregistrez, redémarrez Apache, puis rouvrez-la.
 
 ## Comment c'est calculé
