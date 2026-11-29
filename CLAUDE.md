@@ -29,7 +29,8 @@ Le fonctionnement est décrit dans `README.md`.
 - `C:\xampp\php\php.exe -l` sur chaque fichier PHP modifié.
 - `C:\xampp\apache\bin\httpd.exe -t` (lancé depuis PHP, retire les variables `AP_*`
   de l'environnement : voir `testApacheConfig()`).
-- Le rendu dans le navigateur intégré : http://localhost/ et http://localhost/manager/config.php.
+- Le rendu dans le navigateur intégré : http://localhost/ et http://manager.localhost/config.php
+  (la page de config est sur sa propre origine, voir README « Sécurité »).
 - Un changement de conf Apache ne s'applique qu'au **redémarrage d'Apache**, que
   l'utilisateur fait depuis le XAMPP Control Panel : demande-le, ne redémarre pas Apache toi-même.
 
