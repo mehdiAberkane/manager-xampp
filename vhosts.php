@@ -12,7 +12,7 @@ const HOST_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0
 // La page de config a sa propre origine : un lab de htdocs (servi sur localhost) ne peut ni la lire ni la piloter.
 const MANAGER_HOST = 'manager.localhost';
 // À changer quand le gabarit de renderConf() change : le hash change aussi et le bandeau demande un redémarrage.
-const CONF_VERSION = '2';
+const CONF_VERSION = '3';
 
 function h(string $s): string
 {
@@ -151,6 +151,12 @@ function renderConf(array $vhosts): string
     $hash = configHash($vhosts);
     $managerHost = MANAGER_HOST;
     $confVersion = CONF_VERSION;
+    // Chaque vhost n'accepte que cette machine, même si Apache se remettait un jour à écouter sur le réseau
+    // (Listen 80) : un proxy vers un service lié à 127.0.0.1 ne doit jamais devenir joignable de l'extérieur.
+    // Les vhosts restent en *:80 : un vhost lié à une IP passerait avant les <VirtualHost *:80> écrits à la main.
+    // AuthMerging And : un Require dans <Location> remplacerait sinon les interdictions déjà posées
+    // (blocage de .git dans httpd.conf, « Require all denied » des .htaccess des projets) au lieu de s'y ajouter.
+    $requireLocal = "<Location \"/\">\n        AuthMerging And\n        Require local\n    </Location>";
     $conf = <<<CONF
         # Généré par htdocs manager (manager/config.php) : ne pas modifier à la main.
 
@@ -160,6 +166,7 @@ function renderConf(array $vhosts): string
             DocumentRoot "$htdocs"
             SetEnv MANAGER_VHOSTS $hash
             SetEnv MANAGER_CONF_VERSION {$confVersion}
+            $requireLocal
         </VirtualHost>
 
         # Page de config du manager, sur sa propre origine : les labs servis sur localhost ne peuvent pas la lire.
@@ -168,9 +175,7 @@ function renderConf(array $vhosts): string
             DocumentRoot "$htdocs/manager"
             DirectoryIndex config.php
             SetEnv MANAGER_VHOSTS $hash
-            <Directory "$htdocs/manager">
-                Require local
-            </Directory>
+            $requireLocal
         </VirtualHost>
 
         CONF;
@@ -183,6 +188,7 @@ function renderConf(array $vhosts): string
                 <VirtualHost *:80>
                     ServerName {$vhost['host']}
                     Redirect 302 / "{$vhost['url']}"
+                    $requireLocal
                 </VirtualHost>
 
                 CONF;
@@ -198,6 +204,7 @@ function renderConf(array $vhosts): string
                     ProxyPreserveHost On
                     ProxyPass / http://127.0.0.1:{$vhost['port']}/
                     ProxyPassReverse / http://127.0.0.1:{$vhost['port']}/
+                    $requireLocal
                 </VirtualHost>
 
                 CONF;
@@ -210,6 +217,7 @@ function renderConf(array $vhosts): string
             <VirtualHost *:80>
                 ServerName {$vhost['host']}
                 DocumentRoot "$docRoot"
+                $requireLocal
             </VirtualHost>
 
             CONF;
