@@ -59,13 +59,34 @@ function projectNames(): array
 
 function loadVhosts(): array
 {
-    return is_file(VHOSTS_FILE) ? (json_decode((string) file_get_contents(VHOSTS_FILE), true) ?: []) : [];
+    $raw = is_file(VHOSTS_FILE) ? json_decode((string) file_get_contents(VHOSTS_FILE), true) : [];
+    return sanitizeVhosts(is_array($raw) ? $raw : [], projectNames());
+}
+
+// vhosts.json est relu à chaque page puis sert à écrire la conf d'Apache et des liens : une entrée modifiée à la
+// main (ou d'un projet supprimé) repasse par les mêmes règles que le formulaire, et est ignorée si elle les viole.
+function sanitizeVhosts(array $raw, array $projects): array
+{
+    $entries = array_filter($raw, 'is_array');
+    [$vhosts, $errors] = validateVhosts($entries, array_values(array_intersect($projects, array_keys($entries))));
+    return array_diff_key($vhosts, $errors);
 }
 
 // Le lien direct, quand il est donné, mène au projet là où il tourne vraiment (ex. un conteneur Docker en HTTPS).
 function vhostUrl(array $vhost): string
 {
-    return $vhost['url'] ?? 'http://' . $vhost['host'] . '/';
+    $url = $vhost['url'] ?? null;
+    return is_string($url) && validUrl($url) ? $url : 'http://' . $vhost['host'] . '/';
+}
+
+// Le dossier web doit rester dans le projet une fois les liens résolus : une jonction NTFS ou un lien symbolique
+// pointant ailleurs ferait servir par Apache un dossier hors de htdocs.
+function isInsideProject(string $project, string $root): bool
+{
+    $base = realpath(ROOT . "/$project");
+    $target = realpath(ROOT . "/$project/$root");
+    return $base !== false && $target !== false && is_dir($target)
+        && str_starts_with($target . DIRECTORY_SEPARATOR, $base . DIRECTORY_SEPARATOR);
 }
 
 function validUrl(string $url): bool
@@ -113,7 +134,7 @@ function validateVhosts(array $input, array $projects): array
         } elseif ($host === 'localhost' || $host === MANAGER_HOST || isset($usedHosts[$host])) {
             $errors[$project] = "« $host » est déjà utilisé.";
         } elseif ($root !== '' && (!preg_match('#^[\w .-]+(/[\w .-]+)*$#u', $root)
-                || in_array('..', explode('/', $root), true) || !is_dir(ROOT . "/$project/$root"))) {
+                || in_array('..', explode('/', $root), true) || !isInsideProject($project, $root))) {
             $errors[$project] = "Le dossier « $root » n'existe pas dans le projet.";
         } elseif ($port !== '' && (!ctype_digit($port) || (int) $port < 1024 || (int) $port > 65535)) {
             $errors[$project] = 'Port invalide (entre 1024 et 65535).';
