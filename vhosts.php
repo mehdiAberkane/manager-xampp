@@ -134,9 +134,9 @@ function testApacheConfig(): array
     // on retire les variables AP_* pour qu'il fasse un simple test de syntaxe.
     $env = array_filter(getenv(), fn($key) => !str_starts_with(strtoupper($key), 'AP_'), ARRAY_FILTER_USE_KEY);
     // ['redirect', 1] (stderr vers stdout) est valide depuis PHP 7.4 mais absent des définitions de PHPStan.
+    $descriptors = [1 => ['pipe', 'w'], 2 => ['redirect', 1]];
     // @phpstan-ignore argument.type
-    $proc = proc_open([realpath(APACHE_DIR . '/bin/httpd.exe'), '-t'],
-        [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, realpath(APACHE_DIR), $env);
+    $proc = proc_open([realpath(APACHE_DIR . '/bin/httpd.exe'), '-t'], $descriptors, $pipes, realpath(APACHE_DIR), $env);
     if (!is_resource($proc)) {
         return [false, 'Impossible de lancer httpd.exe -t.'];
     }
