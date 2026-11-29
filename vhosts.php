@@ -235,27 +235,64 @@ function testApacheConfig(): array
     return [proc_close($proc) === 0, $output];
 }
 
+// Écrit dans un fichier temporaire voisin puis le renomme : un lecteur voit l'ancien contenu ou le nouveau,
+// jamais un fichier à moitié écrit (plantage, disque plein, lecture pendant l'écriture).
+function writeFileAtomic(string $path, string $data): bool
+{
+    $dir = dirname($path);
+    $tmp = @tempnam($dir, 'mgr');
+    if ($tmp === false) {
+        return false;
+    }
+    // tempnam() se rabat sur le dossier temporaire du système si $dir n'est pas inscriptible :
+    // le renommage ne serait alors plus atomique.
+    if (realpath(dirname($tmp)) !== realpath($dir)
+        || @file_put_contents($tmp, $data) !== strlen($data) || !@rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+}
+
+// Remet un fichier dans l'état lu avant une modification (null : il n'existait pas).
+function restoreFile(string $path, ?string $previous): void
+{
+    $previous === null ? @unlink($path) : writeFileAtomic($path, $previous);
+}
+
+// La ligne d'include compte seulement si elle n'est pas commentée.
+function isIncludeActive(string $includer): bool
+{
+    $file = preg_quote('conf/extra/httpd-manager-vhosts.conf', '/');
+    return (bool) preg_match('/^[ \t]*IncludeOptional[ \t]+"?' . $file . '"?[ \t]*\r?$/mi', $includer);
+}
+
 /** Écrit la conf Apache et vhosts.json. Retourne un message d'erreur, ou null si tout s'est bien passé. */
 function saveVhosts(array $vhosts): ?string
 {
     $includer = (string) @file_get_contents(VHOSTS_INCLUDE_IN);
-    if (!str_contains($includer, VHOSTS_INCLUDE)
+    if (!isIncludeActive($includer)
         && @file_put_contents(VHOSTS_INCLUDE_IN, "\n# Vhosts gérés par htdocs manager\n" . VHOSTS_INCLUDE . "\n", FILE_APPEND) === false) {
         return 'Impossible de modifier ' . VHOSTS_INCLUDE_IN . '.';
     }
 
-    $previous = is_file(VHOSTS_CONF) ? file_get_contents(VHOSTS_CONF) : null;
-    if (@file_put_contents(VHOSTS_CONF, renderConf($vhosts)) === false) {
+    $previous = is_file(VHOSTS_CONF) ? (string) file_get_contents(VHOSTS_CONF) : null;
+    if (!writeFileAtomic(VHOSTS_CONF, renderConf($vhosts))) {
         return 'Impossible d\'écrire ' . VHOSTS_CONF . '.';
     }
 
     // On ne garde la nouvelle conf que si Apache l'accepte, sinon il refuserait de redémarrer.
     [$ok, $output] = testApacheConfig();
     if (!$ok) {
-        $previous === null ? @unlink(VHOSTS_CONF) : file_put_contents(VHOSTS_CONF, $previous);
+        restoreFile(VHOSTS_CONF, $previous);
         return "Apache refuse la configuration, rien n'a été modifié :\n$output";
     }
 
-    file_put_contents(VHOSTS_FILE, json_encode($vhosts, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    // La conf et vhosts.json doivent rester d'accord : si le second ne s'écrit pas, la première revient en arrière.
+    $json = json_encode($vhosts, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($json === false || !writeFileAtomic(VHOSTS_FILE, $json)) {
+        restoreFile(VHOSTS_CONF, $previous);
+        return 'Impossible d\'écrire ' . VHOSTS_FILE . ", rien n'a été modifié.";
+    }
     return null;
 }
