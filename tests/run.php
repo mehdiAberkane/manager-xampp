@@ -114,7 +114,8 @@ check('restauration du contenu', file_get_contents($file) === 'avant');
 restoreFile($file, null);
 check('restauration d\'un fichier absent : supprimé', !file_exists($file));
 // Échec d'écriture : fichier en lecture seule sous Windows, dossier en lecture seule ailleurs.
-$windows = PHP_OS_FAMILY === 'Windows';
+// php_uname() plutôt que PHP_OS_FAMILY : PHPStan connaît la constante et jugerait la condition figée.
+$windows = stripos(php_uname('s'), 'Windows') === 0;
 file_put_contents($file, 'intact');
 $windows ? chmod($file, 0444) : chmod($dir, 0555);
 check('échec d\'écriture signalé', !writeFileAtomic($file, 'nouveau'));
