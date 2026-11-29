@@ -16,10 +16,10 @@ Le fonctionnement est décrit dans `README.md`.
 
 - **Pas de CI** sur le dépôt : la fusion automatique ne peut pas se déclencher. Ouvre la PR
   et laisse l'utilisateur la fusionner.
-- **`gh` n'est pas installé** : pousse la branche, puis donne le lien
-  `https://github.com/mehdiAberkane/manager-xampp/compare/main...<branche>?expand=1`
-  avec le titre et la description prêts à coller. L'URL de la PR se note sur la carte
-  quand l'utilisateur l'a ouverte.
+- **`gh` n'est pas dans le PATH** des outils Bash et PowerShell : appelle-le par son chemin,
+  `"/c/Program Files/GitHub CLI/gh.exe"` (déjà connecté au compte `mehdiAberkane`), pour ouvrir
+  la PR, puis note son URL sur la carte. Il ajoute des lignes d'aide (`gh event listen`…) à sa
+  sortie : relis le numéro de la PR avec `gh pr list` plutôt que de le déduire de cette sortie.
 - **Pas de tests unitaires** pour l'instant : les vérifications sont celles ci-dessous.
   Si un ticket ajoute de la logique testable, propose d'abord un outillage (PHPUnit)
   plutôt que de l'installer sans le demander.
