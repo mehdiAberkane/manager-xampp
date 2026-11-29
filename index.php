@@ -3,8 +3,30 @@
 
 require_once __DIR__ . '/vhosts.php';
 
+// La liste révèle les projets, les versions et les ports : réservée à cette machine, via localhost.
+// Le contrôle du Host bloque le DNS rebinding (un site malveillant qui fait pointer son domaine sur 127.0.0.1).
+if (!isLocalClient() || !isLocalhostName(requestHost())) {
+    // Sur manager.localhost, seule la page de config a sa place : la liste est sur localhost.
+    if (isLocalClient() && requestHost() === MANAGER_HOST) {
+        header('Location: http://localhost/', true, 302);
+        exit;
+    }
+    http_response_code(403);
+    exit('Accessible uniquement depuis http://localhost/');
+}
+
+$nonce = base64_encode(random_bytes(16));
+// style-src 'unsafe-inline' : chaque fiche porte sa couleur de techno dans un attribut style.
+header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; "
+    . "script-src 'nonce-$nonce'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header('X-Frame-Options: DENY');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+
 const MAX_FILES = 4000;
 const CACHE_TTL = 600;
+// Délai minimum entre deux scans forcés : même un envoi répété du formulaire ne peut pas saturer le disque.
+const REFRESH_COOLDOWN = 10;
 const IGNORED_DIRS = ['node_modules', 'vendor', '.git', '.svn', '.idea', '.vscode', 'dist', 'build',
     'target', '__pycache__', 'venv', '.venv', '.next', '.angular', 'bower_components', 'coverage'];
 
@@ -150,7 +172,12 @@ function relativeDate(int $ts): string
 $cacheFile = sys_get_temp_dir() . '/htdocs-manager-cache.json';
 $cache = is_file($cacheFile) ? json_decode((string) file_get_contents($cacheFile), true) : null;
 
-if (!isset($_GET['refresh']) && $cache && time() - $cache['at'] < CACHE_TTL) {
+// Le scan forcé passe par un POST envoyé depuis cette page : une balise <img> ou un lien sur un autre site
+// (qui ne peuvent faire qu'un GET, ou un POST d'une autre origine) ne peut plus le déclencher.
+$forceRefresh = $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['refresh']) && isSameOriginRequest()
+    && !($cache && time() - $cache['at'] < REFRESH_COOLDOWN);
+
+if (!$forceRefresh && $cache && time() - $cache['at'] < CACHE_TTL) {
     $projects = $cache['projects'];
     $scannedAt = $cache['at'];
 } else {
@@ -163,6 +190,12 @@ if (!isset($_GET['refresh']) && $cache && time() - $cache['at'] < CACHE_TTL) {
     @file_put_contents($cacheFile, json_encode(['at' => $scannedAt, 'projects' => $projects, 'versions' => $versions]));
 }
 $versions ??= $cache['versions'] ?? stackVersions();
+
+// Après un POST, on revient en GET : actualiser la page ne renvoie pas le formulaire.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Location: ' . strtok($_SERVER['REQUEST_URI'] ?? '/', '?'), true, 303);
+    exit;
+}
 
 $techs = array_count_values(array_column($projects, 'tech'));
 arsort($techs);
@@ -189,7 +222,8 @@ $vhosts = loadVhosts();
     </div>
     <p class="sub"><?= count($projects) ?> projets &middot; <a href="/manager/config.php">vhosts</a>
         &middot; <a href="/dashboard/">dashboard XAMPP</a> &middot; <a href="/phpmyadmin/">phpMyAdmin</a>
-        &middot; analysé à <?= date('H:i', $scannedAt) ?> (<a href="?refresh=1">rafraîchir</a>)</p>
+        &middot; analysé à <?= date('H:i', $scannedAt) ?>
+        (<form method="post" class="inline-form"><button type="submit" name="refresh" value="1" class="link-btn">rafraîchir</button></form>)</p>
     <?php if (!isApplied($vhosts)): ?>
         <div class="banner">Les vhosts ont changé : redémarrez Apache (XAMPP Control Panel &rarr; Apache &rarr; Stop puis Start).</div>
     <?php endif; ?>
@@ -232,7 +266,7 @@ $vhosts = loadVhosts();
     <?php endforeach; ?>
     <p class="empty" id="empty">Aucun projet ne correspond.</p>
 </main>
-<script>
+<script nonce="<?= h($nonce) ?>">
     const grid = document.getElementById('grid');
     const cards = [...grid.querySelectorAll('.card')];
     const q = document.getElementById('q'), tech = document.getElementById('tech'), sort = document.getElementById('sort');

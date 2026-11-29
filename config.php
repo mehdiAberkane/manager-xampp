@@ -14,10 +14,9 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 
 $managerUrl = 'http://' . MANAGER_HOST . '/config.php';
-$hostHeader = strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''));
-$onLocalhost = in_array($hostHeader, ['localhost', '127.0.0.1', '[::1]'], true);
-// Le contrôle du Host protège aussi contre le DNS rebinding.
-if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true) || (!$onLocalhost && $hostHeader !== MANAGER_HOST)) {
+$hostHeader = requestHost();
+$onLocalhost = isLocalhostName($hostHeader);
+if (!isLocalClient() || (!$onLocalhost && $hostHeader !== MANAGER_HOST)) {
     http_response_code(403);
     exit("Accessible uniquement depuis $managerUrl");
 }
@@ -45,10 +44,7 @@ unset($_SESSION['flash']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // En plus du jeton : un formulaire envoyé depuis une autre origine (un lab sur localhost) est refusé.
-    $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
-    $fetchSite = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? null;
-    if (($origin !== null && $origin !== 'http://' . $_SERVER['HTTP_HOST'])
-        || ($fetchSite !== null && $fetchSite !== 'same-origin')) {
+    if (!isSameOriginRequest()) {
         http_response_code(403);
         exit('Requête venant d\'une autre origine, refusée.');
     }
