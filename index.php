@@ -182,6 +182,8 @@ function dominantTech(array $counts): string
 // Lance un programme avec ses arguments en liste : pas de cmd.exe ni de ligne de commande à échapper.
 function commandOutput(array $command): string
 {
+    // ['redirect', 1] (stderr vers stdout) est valide depuis PHP 7.4 mais absent des définitions de PHPStan.
+    // @phpstan-ignore argument.type
     $proc = @proc_open($command, [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
     if (!is_resource($proc)) {
         return '';
