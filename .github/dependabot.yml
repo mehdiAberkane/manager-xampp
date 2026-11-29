@@ -1,0 +1,7 @@
+# Met à jour les actions de la CI (épinglées par SHA) une fois par semaine.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
