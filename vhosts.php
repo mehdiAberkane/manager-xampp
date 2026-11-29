@@ -113,11 +113,11 @@ function isApplied(array $vhosts): bool
 
 function renderConf(array $vhosts): string
 {
-    if (!$vhosts) {
-        return "# Généré par htdocs manager (manager/config.php) : ne pas modifier à la main.\n";
-    }
     $htdocs = str_replace('\\', '/', realpath(ROOT));
-    $hash = configHash($vhosts);
+    // Le vhost localhost est déclaré même sans aucun vhost : sinon un <VirtualHost *:80> écrit à la main
+    // après l'include dans httpd-vhosts.conf deviendrait le vhost par défaut et prendrait http://localhost/.
+    // Sans vhost, le hash est vide : Apache ne pose pas la variable, ce que isApplied() attend.
+    $setEnv = $vhosts ? 'SetEnv MANAGER_VHOSTS ' . configHash($vhosts) : '# Aucun vhost : pas de MANAGER_VHOSTS.';
     $conf = <<<CONF
         # Généré par htdocs manager (manager/config.php) : ne pas modifier à la main.
 
@@ -125,7 +125,7 @@ function renderConf(array $vhosts): string
         <VirtualHost *:80>
             ServerName localhost
             DocumentRoot "$htdocs"
-            SetEnv MANAGER_VHOSTS $hash
+            $setEnv
         </VirtualHost>
 
         CONF;
