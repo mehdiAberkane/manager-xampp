@@ -14,19 +14,22 @@ Le fonctionnement est décrit dans `README.md`.
 
 ## Exceptions à la façon de travailler
 
-- **Pas de CI** sur le dépôt : la fusion automatique ne peut pas se déclencher. Ouvre la PR
-  et laisse l'utilisateur la fusionner.
+- **CI GitHub Actions** (`.github/workflows/ci.yml`) sur chaque PR et sur `main` : Gitleaks,
+  `php -l` en PHP 8.2, PHPStan niveau 5 (`phpstan.neon`), Semgrep (`p/php`) et `tests/run.php`.
+  `main` n'est pas protégée et la fusion automatique n'est pas activée sur le dépôt : attends
+  que la CI soit verte avant de fusionner (`gh pr checks <n°> --watch` en arrière-plan).
 - **`gh` n'est pas dans le PATH** des outils Bash et PowerShell : appelle-le par son chemin,
   `"/c/Program Files/GitHub CLI/gh.exe"` (déjà connecté au compte `mehdiAberkane`), pour ouvrir
   la PR, puis note son URL sur la carte. Il ajoute des lignes d'aide (`gh event listen`…) à sa
   sortie : relis le numéro de la PR avec `gh pr list` plutôt que de le déduire de cette sortie.
-- **Pas de tests unitaires** pour l'instant : les vérifications sont celles ci-dessous.
-  Si un ticket ajoute de la logique testable, propose d'abord un outillage (PHPUnit)
-  plutôt que de l'installer sans le demander.
+- **Tests sans framework** : `tests/run.php` (fonctions de `vhosts.php`), lancé par la CI sous
+  Linux. Ce qui dépend de Windows, d'Apache ou du vrai htdocs (jonctions NTFS, `httpd -t`) se
+  vérifie à la main, comme ci-dessous.
 
 ## Vérifications avant « A verifier »
 
-- `C:\xampp\php\php.exe -l` sur chaque fichier PHP modifié.
+- `C:\xampp\php\php.exe -l` sur chaque fichier PHP modifié, et `C:\xampp\php\php.exe tests/run.php`.
+  Toute logique nouvelle ou corrigée de `vhosts.php` y gagne ses tests.
 - `C:\xampp\apache\bin\httpd.exe -t` (lancé depuis PHP, retire les variables `AP_*`
   de l'environnement : voir `testApacheConfig()`).
 - Le rendu dans le navigateur intégré : http://localhost/ et http://manager.localhost/config.php
