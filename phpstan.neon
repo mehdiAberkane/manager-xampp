@@ -1,0 +1,7 @@
+# Analyse statique du manager (lancée par la CI, voir .github/workflows/ci.yml).
+parameters:
+    level: 5
+    paths:
+        - .
+    excludePaths:
+        - .git
