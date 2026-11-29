@@ -45,13 +45,16 @@ const TECH_COLORS = [
     'Python' => '#3572a5', 'Java' => '#b07219', 'Kotlin' => '#a97bff', 'HTML/CSS' => '#e34c26',
     'PowerShell' => '#2a5aa8', 'Shell' => '#4eaa25', 'Extension Chrome' => '#4285f4',
     'Go' => '#00add8', 'Ruby' => '#cc342d', 'C#' => '#68217a', 'C' => '#555555', 'C++' => '#f34b7d',
-    'Rust' => '#dea584', 'Markdown' => '#083fa1',
+    'Rust' => '#dea584', 'Markdown' => '#083fa1', 'Tauri' => '#24c8db', 'Next.js' => '#5a5a5a',
+    'Nuxt' => '#00a86b', 'Svelte' => '#ff3e00', 'NestJS' => '#e0234e',
 ];
 
 function scanProject(string $dir): array
 {
+    // Chemin canonique une fois pour toutes : ceux des sous-dossiers le sont alors aussi (voir les liens plus bas).
+    $dir = realpath($dir) ?: $dir;
     $counts = [];
-    $latest = filemtime($dir);
+    $latest = (int) @filemtime($dir);
     $seen = 0;
     $stack = [$dir];
 
@@ -67,6 +70,13 @@ function scanProject(string $dir): array
             }
             $path = $current . DIRECTORY_SEPARATOR . $entry;
             if (is_dir($path)) {
+                // Un lien symbolique ou une jonction peut mener hors du projet, voire boucler : on ne le suit pas.
+                // Sous Windows, is_link() ne reconnaît pas les jonctions NTFS, mais readlink() renvoie leur cible
+                // (et, pour un dossier ordinaire, son propre chemin).
+                $target = @readlink($path);
+                if (is_link($path) || ($target !== false && strcasecmp($target, $path) !== 0)) {
+                    continue;
+                }
                 if (!in_array(strtolower($entry), IGNORED_DIRS, true)) {
                     $stack[] = $path;
                 }
@@ -83,29 +93,29 @@ function scanProject(string $dir): array
     }
 
     return [
-        'tech' => detectFramework($dir) ?? dominantTech($counts),
+        'tech' => detectFramework($dir, $counts) ?? dominantTech($counts),
         'mtime' => $latest,
         'files' => $seen,
         'truncated' => $seen >= MAX_FILES,
     ];
 }
 
-// Les fichiers marqueurs priment sur le simple comptage d'extensions.
-function detectFramework(string $dir): ?string
+// Les fichiers marqueurs priment sur le simple comptage d'extensions. Pour un projet mixte, le langage
+// serveur passe avant le framework JS : un package.json sert souvent à l'interface ou à l'outillage.
+function detectFramework(string $dir, array $counts = []): ?string
 {
     if (is_file("$dir/wp-config.php") || is_dir("$dir/wp-content")) {
         return 'WordPress';
     }
-    if (is_file("$dir/package.json")) {
-        $pkg = json_decode((string) file_get_contents("$dir/package.json"), true) ?: [];
-        $deps = array_merge($pkg['dependencies'] ?? [], $pkg['devDependencies'] ?? []);
-        foreach (['@angular/core' => 'Angular', 'electron' => 'Electron', 'react' => 'React',
-                     'vue' => 'Vue.js', 'express' => 'Express'] as $dep => $tech) {
-            if (isset($deps[$dep])) {
-                return $tech;
-            }
-        }
-        return isset($deps['typescript']) ? 'TypeScript' : 'Node.js';
+    // Application de bureau Tauri : interface web + cœur Rust dans src-tauri/.
+    if (is_file("$dir/src-tauri/Cargo.toml") || is_file("$dir/src-tauri/tauri.conf.json")) {
+        return 'Tauri';
+    }
+    if (is_file("$dir/go.mod")) {
+        return 'Go';
+    }
+    if (is_file("$dir/Cargo.toml")) {
+        return 'Rust';
     }
     if (is_file("$dir/composer.json")) {
         $composer = (string) file_get_contents("$dir/composer.json");
@@ -117,14 +127,43 @@ function detectFramework(string $dir): ?string
     if (is_file("$dir/pom.xml") || is_file("$dir/build.gradle")) {
         return 'Java';
     }
+    if (is_file("$dir/requirements.txt") || is_file("$dir/pyproject.toml")) {
+        return 'Python';
+    }
+    if (is_file("$dir/package.json")) {
+        return detectJsFramework("$dir/package.json", $counts);
+    }
     if (is_file("$dir/manifest.json")
         && str_contains((string) file_get_contents("$dir/manifest.json"), 'manifest_version')) {
         return 'Extension Chrome';
     }
-    if (is_file("$dir/requirements.txt") || is_file("$dir/pyproject.toml")) {
-        return 'Python';
-    }
     return null;
+}
+
+function detectJsFramework(string $packageJson, array $counts): string
+{
+    $pkg = json_decode((string) file_get_contents($packageJson), true);
+    $pkg = is_array($pkg) ? $pkg : [];
+    // Un champ dependencies qui n'est pas un objet (package.json abîmé) ne doit pas faire planter le scan.
+    $deps = array_merge(is_array($pkg['dependencies'] ?? null) ? $pkg['dependencies'] : [],
+        is_array($pkg['devDependencies'] ?? null) ? $pkg['devDependencies'] : []);
+    // Les méta-frameworks avant la bibliothèque qu'ils embarquent (next avant react, nuxt avant vue).
+    foreach (['@angular/core' => 'Angular', 'electron' => 'Electron', 'next' => 'Next.js', 'nuxt' => 'Nuxt',
+                 '@nestjs/core' => 'NestJS', 'svelte' => 'Svelte', 'react' => 'React', 'vue' => 'Vue.js',
+                 'express' => 'Express'] as $dep => $tech) {
+        if (isset($deps[$dep])) {
+            return $tech;
+        }
+    }
+    // Sans framework connu, le package.json n'est peut-être que de l'outillage : si les fichiers du projet sont
+    // nettement (au moins deux fois plus) d'un autre langage que le JavaScript, c'est lui qui l'emporte.
+    $jsFamily = ['JavaScript', 'TypeScript', 'React', 'Vue.js'];
+    $jsFiles = array_sum(array_intersect_key($counts, array_flip($jsFamily)));
+    $dominant = dominantTech($counts);
+    if (!in_array($dominant, [...$jsFamily, 'Markdown', 'Inconnu'], true) && $counts[$dominant] >= 2 * max(1, $jsFiles)) {
+        return $dominant;
+    }
+    return isset($deps['typescript']) ? 'TypeScript' : 'Node.js';
 }
 
 function dominantTech(array $counts): string

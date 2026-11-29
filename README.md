@@ -65,19 +65,26 @@ La page de configuration modifie la conf d'Apache, elle est donc :
 
 ### Techno prédominante
 
-1. Les fichiers marqueurs sont prioritaires :
+1. Les fichiers marqueurs sont prioritaires, dans cet ordre (le premier trouvé l'emporte). Pour un projet mixte, le langage serveur passe donc avant le framework JS :
 
    | Marqueur | Techno |
    | --- | --- |
    | `wp-config.php` ou `wp-content/` | WordPress |
-   | `package.json` | Angular, Electron, React, Vue.js, Express, TypeScript ou Node.js selon les dépendances |
+   | `src-tauri/Cargo.toml` ou `src-tauri/tauri.conf.json` | Tauri |
+   | `go.mod` | Go |
+   | `Cargo.toml` | Rust |
    | `composer.json` | Laravel, Symfony ou PHP |
    | `pom.xml` / `build.gradle` | Java |
-   | `manifest.json` avec `manifest_version` | Extension Chrome |
    | `requirements.txt` / `pyproject.toml` | Python |
+   | `package.json` | Angular, Electron, Next.js, Nuxt, NestJS, Svelte, React, Vue.js ou Express selon les dépendances |
+   | `manifest.json` avec `manifest_version` | Extension Chrome |
+
+   Un `package.json` sans framework connu peut n'être que de l'outillage : si les fichiers d'un autre langage sont au moins deux fois plus nombreux que les fichiers JavaScript, c'est ce langage qui l'emporte, sinon TypeScript ou Node.js.
 
 2. Sinon, c'est l'extension de fichier la plus fréquente qui l'emporte (`.php`, `.js`, `.py`, `.html`/`.css`, `.ps1`…). Le Markdown ne compte que s'il n'y a rien d'autre.
 3. Aucun fichier reconnu : « Inconnu ».
+
+Le scan ne suit pas les liens symboliques ni les jonctions NTFS : ils peuvent mener hors du projet, voire boucler.
 
 ### Date de dernière modification
 
