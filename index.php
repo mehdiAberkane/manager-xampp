@@ -295,10 +295,12 @@ $vhosts = loadVhosts();
             <span class="version"><?= h($name) ?> <b><?= h($version) ?></b></span>
         <?php endforeach; ?>
     </div>
-    <p class="sub"><?= count($projects) ?> projets &middot; <a href="/manager/config.php">vhosts</a>
+    <!-- Un div et non un p : le navigateur ferme un <p> dès qu'il rencontre un <form>, ce qui renvoyait
+         le bouton « rafraîchir » à la ligne (MAN-12). -->
+    <div class="sub"><?= count($projects) ?> projets &middot; <a href="/manager/config.php">vhosts</a>
         &middot; <a href="/dashboard/">dashboard XAMPP</a> &middot; <a href="/phpmyadmin/">phpMyAdmin</a>
         &middot; analysé à <?= date('H:i', $scannedAt) ?>
-        (<form method="post" class="inline-form"><button type="submit" name="refresh" value="1" class="link-btn">rafraîchir</button></form>)</p>
+        (<form method="post" class="inline-form"><button type="submit" name="refresh" value="1" class="link-btn">rafraîchir</button></form>)</div>
     <?php if (!isApplied($vhosts)): ?>
         <div class="banner">Les vhosts ont changé : redémarrez Apache (XAMPP Control Panel &rarr; Apache &rarr; Stop puis Start).</div>
     <?php endif; ?>
