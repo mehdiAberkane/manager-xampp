@@ -208,13 +208,20 @@ $vhosts = loadVhosts();
     </div>
 </header>
 <main class="grid" id="grid">
-    <?php foreach ($projects as $p): $vhost = $vhosts[$p['name']] ?? null; ?>
+    <?php foreach ($projects as $p):
+        $vhost = $vhosts[$p['name']] ?? null;
+        // Vérifié à chaque affichage (hors cache) : .git est un dossier, ou un fichier pour un worktree/sous-module.
+        $isGit = file_exists(ROOT . '/' . $p['name'] . '/.git');
+        ?>
         <a class="card" style="--tech: <?= TECH_COLORS[$p['tech']] ?? '#888' ?>"
            <?php if ($vhost): ?>href="<?= h(vhostUrl($vhost)) ?>" target="_blank" rel="noopener"
            <?php else: ?>href="/<?= rawurlencode($p['name']) ?>/"<?php endif; ?>
            data-name="<?= h(strtolower($p['name'])) ?>" data-tech="<?= h($p['tech']) ?>" data-mtime="<?= $p['mtime'] ?>">
             <div class="name"><?= h($p['name']) ?></div>
-            <span class="badge"><?= h($p['tech']) ?></span>
+            <div class="labels">
+                <span class="badge"><?= h($p['tech']) ?></span>
+                <?php if ($isGit): ?><span class="badge badge-git" title="Projet versionné avec git">git</span><?php endif; ?>
+            </div>
             <?php if ($vhost): ?>
                 <div class="vhost"><?= h($vhost['host']) ?> &#8599;</div>
             <?php endif; ?>

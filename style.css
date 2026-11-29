@@ -50,6 +50,10 @@ input[type=search] { flex: 1; min-width: 200px; }
     align-self: flex-start; background: var(--tech); color: #fff; font-size: .78rem;
     padding: 3px 9px; border-radius: 99px; font-weight: 500;
 }
+.labels { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.labels .badge { align-self: auto; }
+/* Orange officiel du logo Git (git-scm.com), identique sur toutes les fiches et dans les deux thèmes. */
+.badge-git { background: #f05032; }
 .vhost { color: var(--accent); font-size: .85rem; word-break: break-all; }
 .date { color: var(--muted); font-size: .85rem; margin-top: auto; }
 .empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px; display: none; }

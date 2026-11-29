@@ -30,6 +30,8 @@ La page http://localhost/manager/config.php (lien **vhosts** en haut du manager)
 
 - **Nom de domaine** : par exemple `mon-projet.localhost`. Le bouton « Utiliser … » propose un nom à partir du dossier. Laisser vide pour supprimer le vhost.
 - **Dossier web** (optionnel) : sous-dossier servi par Apache, par exemple `public` pour Symfony ou Laravel (proposé automatiquement si `public/` existe).
+- **Port du serveur** (optionnel) : pour un projet qui tourne sur son propre serveur (par exemple `php -S 127.0.0.1:8056 -t public` avec une autre version de PHP que celle de XAMPP). Apache relaie alors le domaine vers `http://127.0.0.1:<port>/` au lieu de servir le dossier ; le serveur du projet doit être lancé à part. Nécessite `mod_proxy_http`.
+- **Lien direct** (optionnel) : pour un projet qui tourne ailleurs, par exemple dans Docker en HTTPS (`https://mon-projet.localhost:8443/`). La fiche ouvre ce lien, et Apache redirige `http://<domaine>/` vers lui. Exclusif du port.
 
 Une fois enregistré, la fiche du projet ouvre `http://<domaine>/` dans un nouvel onglet.
 

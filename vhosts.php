@@ -32,9 +32,17 @@ function loadVhosts(): array
     return is_file(VHOSTS_FILE) ? (json_decode((string) file_get_contents(VHOSTS_FILE), true) ?: []) : [];
 }
 
+// Le lien direct, quand il est donné, mène au projet là où il tourne vraiment (ex. un conteneur Docker en HTTPS).
 function vhostUrl(array $vhost): string
 {
-    return 'http://' . $vhost['host'] . '/';
+    return $vhost['url'] ?? 'http://' . $vhost['host'] . '/';
+}
+
+function validUrl(string $url): bool
+{
+    $parts = parse_url($url);
+    return $parts !== false && in_array($parts['scheme'] ?? '', ['http', 'https'], true) && ($parts['host'] ?? '') !== ''
+        && !preg_match('/[\s"<>\\\\]/', $url);
 }
 
 function suggestedHost(string $project): string
@@ -65,6 +73,8 @@ function validateVhosts(array $input, array $projects): array
     foreach ($projects as $project) {
         $host = strtolower(trim((string) ($input[$project]['host'] ?? '')));
         $root = trim(str_replace('\\', '/', (string) ($input[$project]['root'] ?? '')), " /");
+        $port = trim((string) ($input[$project]['port'] ?? ''));
+        $url = trim((string) ($input[$project]['url'] ?? ''));
         if ($host === '') {
             continue;
         }
@@ -75,9 +85,16 @@ function validateVhosts(array $input, array $projects): array
         } elseif ($root !== '' && (!preg_match('#^[\w .-]+(/[\w .-]+)*$#u', $root)
                 || in_array('..', explode('/', $root), true) || !is_dir(ROOT . "/$project/$root"))) {
             $errors[$project] = "Le dossier « $root » n'existe pas dans le projet.";
+        } elseif ($port !== '' && (!ctype_digit($port) || (int) $port < 1024 || (int) $port > 65535)) {
+            $errors[$project] = 'Port invalide (entre 1024 et 65535).';
+        } elseif ($url !== '' && !validUrl($url)) {
+            $errors[$project] = 'Lien invalide (ex. https://' . suggestedHost($project) . ':8443/).';
+        } elseif ($url !== '' && $port !== '') {
+            $errors[$project] = 'Un lien direct ou un port, pas les deux.';
         }
         $usedHosts[$host] = true;
-        $vhosts[$project] = ['host' => $host, 'root' => $root];
+        $vhosts[$project] = ['host' => $host, 'root' => $root] + ($port !== '' ? ['port' => (int) $port] : [])
+            + ($url !== '' ? ['url' => $url] : []);
     }
 
     return [$vhosts, $errors];
@@ -113,6 +130,34 @@ function renderConf(array $vhosts): string
 
         CONF;
     foreach ($vhosts as $project => $vhost) {
+        // Projet qui tourne ailleurs (ex. dans Docker) : le domaine redirige vers son lien direct.
+        if (isset($vhost['url'])) {
+            $conf .= <<<CONF
+
+                # $project (redirigé vers {$vhost['url']})
+                <VirtualHost *:80>
+                    ServerName {$vhost['host']}
+                    Redirect 302 / "{$vhost['url']}"
+                </VirtualHost>
+
+                CONF;
+            continue;
+        }
+        // Projet servi par son propre serveur (ex. une autre version de PHP) : Apache relaie les requêtes.
+        if (isset($vhost['port'])) {
+            $conf .= <<<CONF
+
+                # $project (serveur sur le port {$vhost['port']})
+                <VirtualHost *:80>
+                    ServerName {$vhost['host']}
+                    ProxyPreserveHost On
+                    ProxyPass / http://127.0.0.1:{$vhost['port']}/
+                    ProxyPassReverse / http://127.0.0.1:{$vhost['port']}/
+                </VirtualHost>
+
+                CONF;
+            continue;
+        }
         $docRoot = rtrim("$htdocs/$project/{$vhost['root']}", '/');
         $conf .= <<<CONF
 

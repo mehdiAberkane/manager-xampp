@@ -79,12 +79,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
     <table>
         <thead>
-        <tr><th>Projet</th><th>Nom de domaine</th><th>Dossier web (optionnel)</th><th>État</th></tr>
+        <tr><th>Projet</th><th>Nom de domaine</th><th>Dossier web (optionnel)</th><th>Port du serveur (optionnel)</th><th>Lien direct (optionnel)</th><th>État</th></tr>
         </thead>
         <tbody>
         <?php foreach ($projects as $project):
             $host = (string) ($form[$project]['host'] ?? '');
             $root = (string) ($form[$project]['root'] ?? '');
+            $port = (string) ($form[$project]['port'] ?? '');
+            $url = (string) ($form[$project]['url'] ?? '');
             $saved = $vhosts[$project] ?? null;
             $field = 'vhosts[' . h($project) . ']';
             ?>
@@ -105,6 +107,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <td>
                     <input type="text" name="<?= $field ?>[root]" value="<?= h($root) ?>"
                            placeholder="<?= is_dir(ROOT . "/$project/public") ? 'public' : 'racine du projet' ?>" spellcheck="false" autocomplete="off">
+                </td>
+                <td>
+                    <input type="text" name="<?= $field ?>[port]" value="<?= h($port) ?>" inputmode="numeric"
+                           placeholder="Apache" spellcheck="false" autocomplete="off">
+                </td>
+                <td>
+                    <input type="url" name="<?= $field ?>[url]" value="<?= h($url) ?>"
+                           placeholder="https://…" spellcheck="false" autocomplete="off">
                 </td>
                 <td class="status">
                     <?php if ($saved): ?>
