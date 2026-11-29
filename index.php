@@ -179,6 +179,19 @@ function dominantTech(array $counts): string
     return array_key_first($counts);
 }
 
+// Lance un programme avec ses arguments en liste : pas de cmd.exe ni de ligne de commande à échapper.
+function commandOutput(array $command): string
+{
+    $proc = @proc_open($command, [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+    if (!is_resource($proc)) {
+        return '';
+    }
+    $output = (string) stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    proc_close($proc);
+    return $output;
+}
+
 function stackVersions(): array
 {
     $xamppDir = dirname(__DIR__, 2);
@@ -187,7 +200,8 @@ function stackVersions(): array
 
     // mysqld --version : "...mysqld.exe  Ver 10.4.32-MariaDB for Win64..."
     $db = ['MySQL', '?'];
-    $out = (string) @shell_exec('"' . $xamppDir . '/mysql/bin/mysqld.exe" --version 2>&1');
+    $mysqld = realpath("$xamppDir/mysql/bin/mysqld.exe");
+    $out = $mysqld !== false ? commandOutput([$mysqld, '--version']) : '';
     if (preg_match('/Ver\s+([\d.]+)(-MariaDB)?/i', $out, $m)) {
         $db = [!empty($m[2]) ? 'MariaDB' : 'MySQL', $m[1]];
     }
