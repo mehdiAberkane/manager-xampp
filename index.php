@@ -140,7 +140,7 @@ function detectFramework(string $dir, array $counts = []): ?string
     return null;
 }
 
-function detectJsFramework(string $packageJson, array $counts): ?string
+function detectJsFramework(string $packageJson, array $counts): string
 {
     $pkg = json_decode((string) file_get_contents($packageJson), true);
     $pkg = is_array($pkg) ? $pkg : [];
