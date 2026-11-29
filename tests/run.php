@@ -4,14 +4,18 @@
 
 require __DIR__ . '/../vhosts.php';
 
-$failures = 0;
-$total = 0;
+// Compteurs en propriétés statiques : PHPStan ne suit pas les variables globales modifiées dans check().
+final class Results
+{
+    public static int $total = 0;
+    public static int $failures = 0;
+}
+
 function check(string $label, bool $ok): void
 {
-    global $failures, $total;
-    $total++;
+    Results::$total++;
     if (!$ok) {
-        $failures++;
+        Results::$failures++;
         echo "ECHEC $label\n";
     }
 }
@@ -147,5 +151,7 @@ check('envoi depuis un autre site refusé', !isSameOriginRequest());
 $request(['HTTP_HOST' => 'localhost']);
 check('sans en-têtes (curl local) accepté', isSameOriginRequest());
 
-echo $failures ? "\n$failures échec(s) sur $total vérifications.\n" : "\n$total vérifications OK.\n";
-exit($failures ? 1 : 0);
+echo Results::$failures
+    ? "\n" . Results::$failures . ' échec(s) sur ' . Results::$total . " vérifications.\n"
+    : "\n" . Results::$total . " vérifications OK.\n";
+exit(Results::$failures ? 1 : 0);
