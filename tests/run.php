@@ -50,7 +50,10 @@ foreach (['liste vide' => [], 'trois vhosts' => $vhosts] as $case => $list) {
         && str_contains($conf, 'SetEnv MANAGER_CONF_VERSION ' . CONF_VERSION));
     check("$case : aucun Require all granted", !str_contains($conf, 'Require all granted'));
 }
-check('proxy relayé vers 127.0.0.1', str_contains(renderConf($vhosts), 'ProxyPass / http://127.0.0.1:18080/'));
+check('proxy relayé vers localhost (::1 puis 127.0.0.1, MAN-13)',
+    str_contains(renderConf($vhosts), "ProxyPass / http://localhost:18080/ connectiontimeout=100ms upgrade=websocket\n")
+    && str_contains(renderConf($vhosts), "ProxyPassReverse / http://localhost:18080/\n"));
+check('plus aucun proxy figé sur 127.0.0.1 (MAN-13)', !str_contains(renderConf($vhosts), 'http://127.0.0.1:'));
 check('lien direct redirigé', str_contains(renderConf($vhosts), 'Redirect 302 / "https://lien.localhost:8443/"'));
 check('le hash dépend de la liste', configHash([]) !== configHash($vhosts));
 

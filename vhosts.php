@@ -12,7 +12,7 @@ const HOST_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0
 // La page de config a sa propre origine : un lab de htdocs (servi sur localhost) ne peut ni la lire ni la piloter.
 const MANAGER_HOST = 'manager.localhost';
 // À changer quand le gabarit de renderConf() change : le hash change aussi et le bandeau demande un redémarrage.
-const CONF_VERSION = '3';
+const CONF_VERSION = '4';
 
 function h(string $s): string
 {
@@ -226,6 +226,10 @@ function renderConf(array $vhosts): string
             continue;
         }
         // Projet servi par son propre serveur (ex. une autre version de PHP) : Apache relaie les requêtes.
+        // « localhost » se résout en ::1 puis 127.0.0.1 et Apache essaie chaque adresse : cela couvre les serveurs
+        // de dev liés à ::1 seulement (ng serve, Vite...) comme ceux liés à 127.0.0.1. Sous Windows, une connexion
+        // refusée met 2 s à échouer : connectiontimeout fait passer vite à l'adresse suivante.
+        // upgrade=websocket relaie aussi les WebSockets (rechargement automatique des serveurs de dev).
         if (isset($vhost['port'])) {
             $conf .= <<<CONF
 
@@ -233,8 +237,8 @@ function renderConf(array $vhosts): string
                 <VirtualHost *:80>
                     ServerName {$vhost['host']}
                     ProxyPreserveHost On
-                    ProxyPass / http://127.0.0.1:{$vhost['port']}/
-                    ProxyPassReverse / http://127.0.0.1:{$vhost['port']}/
+                    ProxyPass / http://localhost:{$vhost['port']}/ connectiontimeout=100ms upgrade=websocket
+                    ProxyPassReverse / http://localhost:{$vhost['port']}/
                     $requireLocal
                 </VirtualHost>
 
