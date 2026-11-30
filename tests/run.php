@@ -50,7 +50,18 @@ foreach (['liste vide' => [], 'trois vhosts' => $vhosts] as $case => $list) {
         && str_contains($conf, 'SetEnv MANAGER_CONF_VERSION ' . CONF_VERSION));
     check("$case : aucun Require all granted", !str_contains($conf, 'Require all granted'));
 }
-check('proxy relayé vers 127.0.0.1', str_contains(renderConf($vhosts), 'ProxyPass / http://127.0.0.1:18080/'));
+$proxyHost = 'proxy.localhost';
+$conf = renderConf($vhosts);
+check('proxy : 127.0.0.1 puis [::1] en secours, WebSockets compris (MAN-13)',
+    str_contains($conf, "BalancerMember http://127.0.0.1:18080 upgrade=websocket\n")
+    && str_contains($conf, "BalancerMember http://[::1]:18080 upgrade=websocket status=+H\n")
+    && str_contains($conf, "ProxyPass / balancer://$proxyHost/\n")
+    && str_contains($conf, "ProxyPassReverse / balancer://$proxyHost/\n"));
+check('proxy : modules du balancer chargés (MAN-13)',
+    str_contains($conf, "<IfModule !mod_proxy_balancer.c>\n    LoadModule proxy_balancer_module modules/mod_proxy_balancer.so\n</IfModule>")
+    && str_contains($conf, 'LoadModule slotmem_shm_module') && str_contains($conf, 'LoadModule lbmethod_byrequests_module'));
+check('sans vhost à port, aucun module chargé (MAN-13)', !str_contains(renderConf([]), 'LoadModule'));
+check('plus de proxy vers « localhost » (MAN-13)', !str_contains($conf, 'http://localhost:'));
 check('lien direct redirigé', str_contains(renderConf($vhosts), 'Redirect 302 / "https://lien.localhost:8443/"'));
 check('le hash dépend de la liste', configHash([]) !== configHash($vhosts));
 

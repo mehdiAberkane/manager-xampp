@@ -12,7 +12,7 @@ const HOST_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0
 // La page de config a sa propre origine : un lab de htdocs (servi sur localhost) ne peut ni la lire ni la piloter.
 const MANAGER_HOST = 'manager.localhost';
 // À changer quand le gabarit de renderConf() change : le hash change aussi et le bandeau demande un redémarrage.
-const CONF_VERSION = '3';
+const CONF_VERSION = '4';
 
 function h(string $s): string
 {
@@ -210,6 +210,13 @@ function renderConf(array $vhosts): string
         </VirtualHost>
 
         CONF;
+    // Modules du relais à deux membres, chargés ici pour ne pas toucher à httpd.conf.
+    if (array_filter($vhosts, fn(array $v): bool => isset($v['port']))) {
+        $conf .= "\n# Modules du relais vers les serveurs des projets (127.0.0.1 puis [::1] en secours).\n";
+        foreach (['slotmem_shm', 'proxy_balancer', 'lbmethod_byrequests'] as $module) {
+            $conf .= "<IfModule !mod_$module.c>\n    LoadModule {$module}_module modules/mod_$module.so\n</IfModule>\n";
+        }
+    }
     foreach ($vhosts as $project => $vhost) {
         // Projet qui tourne ailleurs (ex. dans Docker) : le domaine redirige vers son lien direct.
         if (isset($vhost['url'])) {
@@ -226,15 +233,24 @@ function renderConf(array $vhosts): string
             continue;
         }
         // Projet servi par son propre serveur (ex. une autre version de PHP) : Apache relaie les requêtes.
+        // Deux membres : 127.0.0.1, puis [::1] en secours (status=+H) pour les serveurs de dev liés à ::1 seulement
+        // (ng serve, Vite...). Pas de « localhost » : Windows le résout d'abord en ::1, et une connexion refusée y met
+        // 2 s à échouer, à chaque nouvelle connexion vers un serveur lié à 127.0.0.1 seulement.
+        // upgrade=websocket relaie aussi les WebSockets (rechargement automatique des serveurs de dev).
         if (isset($vhost['port'])) {
+            $balancer = 'balancer://' . $vhost['host'];
             $conf .= <<<CONF
 
                 # $project (serveur sur le port {$vhost['port']})
                 <VirtualHost *:80>
                     ServerName {$vhost['host']}
                     ProxyPreserveHost On
-                    ProxyPass / http://127.0.0.1:{$vhost['port']}/
-                    ProxyPassReverse / http://127.0.0.1:{$vhost['port']}/
+                    <Proxy "$balancer">
+                        BalancerMember http://127.0.0.1:{$vhost['port']} upgrade=websocket
+                        BalancerMember http://[::1]:{$vhost['port']} upgrade=websocket status=+H
+                    </Proxy>
+                    ProxyPass / $balancer/
+                    ProxyPassReverse / $balancer/
                     $requireLocal
                 </VirtualHost>
 
