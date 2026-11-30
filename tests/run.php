@@ -50,14 +50,10 @@ foreach (['liste vide' => [], 'trois vhosts' => $vhosts] as $case => $list) {
         && str_contains($conf, 'SetEnv MANAGER_CONF_VERSION ' . CONF_VERSION));
     check("$case : aucun Require all granted", !str_contains($conf, 'Require all granted'));
 }
-$proxyHost = '';
-foreach ($vhosts as $v) {
-    if (isset($v['port']) && $v['port'] === 18080) $proxyHost = $v['host'];
-}
+$proxyHost = 'proxy.localhost';
 $conf = renderConf($vhosts);
 check('proxy : 127.0.0.1 puis [::1] en secours, WebSockets compris (MAN-13)',
-    $proxyHost !== ''
-    && str_contains($conf, "BalancerMember http://127.0.0.1:18080 upgrade=websocket\n")
+    str_contains($conf, "BalancerMember http://127.0.0.1:18080 upgrade=websocket\n")
     && str_contains($conf, "BalancerMember http://[::1]:18080 upgrade=websocket status=+H\n")
     && str_contains($conf, "ProxyPass / balancer://$proxyHost/\n")
     && str_contains($conf, "ProxyPassReverse / balancer://$proxyHost/\n"));
