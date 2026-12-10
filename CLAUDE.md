@@ -26,8 +26,9 @@ Le fonctionnement est décrit dans `README.md`.
 - **Tests sans framework** : `tests/run.php` (fonctions de `vhosts.php` et `scan.php`, et les deux
   pages lancées comme une requête par `tests/page-prepend.php`, dans un dossier temporaire : ROOT,
   VHOSTS_FILE, VHOSTS_CONF et VHOSTS_INCLUDE_IN y sont redéfinis), lancé par la CI sous Linux.
-  Garde la logique des pages dans des fonctions testables (`scan.php`, `handleConfigPost()`). La CI y mesure la couverture avec PCOV (`tests/coverage.php`, résumé du job Tests, sans
-  seuil bloquant) ; XAMPP n'a pas PCOV, la mesure est alors sautée. `tests/stubs/pcov.php` ne sert
+  Garde la logique des pages dans des fonctions testables (`scan.php`, `handleConfigPost()`). La CI y mesure la couverture avec PCOV (`tests/coverage.php`, résumé du job Tests). Le job
+  échoue sous 85 % au total, 80 % par fichier, ou si un fichier PHP n'est chargé par aucun test :
+  un nouveau fichier PHP arrive avec ses tests ; XAMPP n'a pas PCOV, la mesure est alors sautée. `tests/stubs/pcov.php` ne sert
   qu'à PHPStan. Ce qui dépend de Windows, d'Apache ou du vrai htdocs (jonctions NTFS, `httpd -t`) se
   vérifie à la main, comme ci-dessous.
 
