@@ -139,7 +139,7 @@ Les constantes en haut de `manager/index.php` :
 
 La CI (GitHub Actions) vérifie chaque PR : secrets (Gitleaks), syntaxe PHP 8.2, PHPStan, Semgrep, format (PHP-CS-Fixer) et tests.
 
-- Tests : `C:\xampp\php\php.exe tests/run.php`
+- Tests : `C:\xampp\php\php.exe tests/run.php`. Dans la CI, l'extension PCOV mesure en plus la couverture : le tableau par fichier (lignes couvertes, pourcentage) s'affiche à la fin des tests et dans le résumé du job Tests. `index.php` et `config.php` n'ont pas encore de tests et sortent à 0 %. Sans PCOV (XAMPP), les tests tournent sans mesure.
 - Format : le code suit la norme PER-CS (`.php-cs-fixer.dist.php`). Avec [PHP-CS-Fixer](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/releases) (le `.phar`, de la même version que la CI) :
 
   ```bash
