@@ -3,6 +3,11 @@
 // Tests unitaires de vhosts.php, sans dépendance : php tests/run.php (code de sortie 1 en cas d'échec).
 // Ils tournent sous Windows (XAMPP) comme dans la CI Linux : rien n'y dépend d'Apache ni du vrai htdocs.
 
+require __DIR__ . '/coverage.php';
+// Coverage (MAN-16): started before vhosts.php is loaded, only when PCOV is there (CI).
+if (extension_loaded('pcov')) {
+    \pcov\start();
+}
 require __DIR__ . '/../vhosts.php';
 
 // Compteurs en propriétés statiques : PHPStan ne suit pas les variables globales modifiées dans check().
@@ -172,6 +177,29 @@ $request(['HTTP_HOST' => 'localhost', 'HTTP_SEC_FETCH_SITE' => 'cross-site']);
 check('envoi depuis un autre site refusé', !isSameOriginRequest());
 $request(['HTTP_HOST' => 'localhost']);
 check('sans en-têtes (curl local) accepté', isSameOriginRequest());
+
+section('Couverture : calcul et rapport (MAN-16)');
+$stats = coverageByFile(
+    ['/p/a.php' => [3 => 1, 4 => -1, 5 => 2, 6 => -2, 7 => 0]],
+    ['a.php' => '/p/a.php', 'b.php' => '/p/b.php'],
+);
+check('lignes couvertes et exécutables, code mort exclu', $stats['a.php'] === ['covered' => 2, 'total' => 4, 'loaded' => true]);
+check('fichier jamais chargé signalé', $stats['b.php'] === ['covered' => 0, 'total' => 0, 'loaded' => false]);
+$report = coverageMarkdown($stats);
+check('rapport : pourcentage par fichier', str_contains($report, "| `a.php` | 2 / 4 | 50,0 % |"));
+check('rapport : fichier non chargé à 0 %', str_contains($report, "| `b.php` | non chargé par les tests | 0 % |"));
+check('rapport : total des fichiers chargés', str_contains($report, "| **Fichiers chargés** | **2 / 4** | **50,0 %** |"));
+check('fichiers mesurés : pages et vhosts.php, pas les tests', array_keys(projectPhpFiles(dirname(__DIR__))) === ['config.php', 'index.php', 'vhosts.php']);
+
+if (extension_loaded('pcov')) {
+    \pcov\stop();
+    $report = coverageMarkdown(coverageByFile(\pcov\collect(\pcov\all), projectPhpFiles(dirname(__DIR__))));
+    echo "\n== Couverture\n$report";
+    $summary = getenv('GITHUB_STEP_SUMMARY');
+    if (is_string($summary) && $summary !== '') {
+        file_put_contents($summary, "## Couverture des tests\n\n$report", FILE_APPEND);
+    }
+}
 
 echo Results::$failures
     ? "\n" . Results::$failures . ' échec(s) sur ' . Results::$total . " vérifications.\n"

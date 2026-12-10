@@ -89,7 +89,9 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.2'
-          coverage: none
+          # PCOV measures the coverage; tests/run.php writes it to the job summary (MAN-16).
+          coverage: pcov
+          ini-values: pcov.directory=${{ github.workspace }}
       - run: |
           if [ -f tests/run.php ]; then
             php tests/run.php
