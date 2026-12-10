@@ -145,12 +145,14 @@ function detectJsFramework(string $packageJson, array $counts): string
     $pkg = json_decode((string) file_get_contents($packageJson), true);
     $pkg = is_array($pkg) ? $pkg : [];
     // Un champ dependencies qui n'est pas un objet (package.json abîmé) ne doit pas faire planter le scan.
-    $deps = array_merge(is_array($pkg['dependencies'] ?? null) ? $pkg['dependencies'] : [],
-        is_array($pkg['devDependencies'] ?? null) ? $pkg['devDependencies'] : []);
+    $deps = array_merge(
+        is_array($pkg['dependencies'] ?? null) ? $pkg['dependencies'] : [],
+        is_array($pkg['devDependencies'] ?? null) ? $pkg['devDependencies'] : [],
+    );
     // Les méta-frameworks avant la bibliothèque qu'ils embarquent (next avant react, nuxt avant vue).
     foreach (['@angular/core' => 'Angular', 'electron' => 'Electron', 'next' => 'Next.js', 'nuxt' => 'Nuxt',
-                 '@nestjs/core' => 'NestJS', 'svelte' => 'Svelte', 'react' => 'React', 'vue' => 'Vue.js',
-                 'express' => 'Express'] as $dep => $tech) {
+        '@nestjs/core' => 'NestJS', 'svelte' => 'Svelte', 'react' => 'React', 'vue' => 'Vue.js',
+        'express' => 'Express'] as $dep => $tech) {
         if (isset($deps[$dep])) {
             return $tech;
         }
