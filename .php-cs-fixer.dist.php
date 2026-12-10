@@ -1,7 +1,7 @@
 <?php
 
 // PHP-CS-Fixer configuration (run by CI, see .github/workflows/ci.yml).
-// PHP_EOL keeps each checkout's own line endings: CRLF on Windows (core.autocrlf), LF in CI.
+// PHP files use LF everywhere (see .gitattributes), Windows checkouts included.
 
 $finder = PhpCsFixer\Finder::create()
     ->in(__DIR__)
@@ -11,5 +11,5 @@ return (new PhpCsFixer\Config())
     ->setRules([
         '@PER-CS' => true,
     ])
-    ->setLineEnding(PHP_EOL)
+    ->setLineEnding("\n")
     ->setFinder($finder);
