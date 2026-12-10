@@ -1,2 +1,4 @@
 # Configuration locale des vhosts (contient les noms des projets)
 vhosts.json
+# Cache de PHP-CS-Fixer
+.php-cs-fixer.cache
