@@ -250,7 +250,7 @@ $save = function (array $vhosts) use (&$saved): null {
     $saved = $vhosts;
     return null;
 };
-$failingSave = fn(array $vhosts): ?string => "Apache refuse la configuration";
+$failingSave = fn(array $vhosts): string => "Apache refuse la configuration";
 $sameOrigin = ['HTTP_HOST' => 'manager.localhost', 'HTTP_ORIGIN' => 'http://manager.localhost', 'HTTP_SEC_FETCH_SITE' => 'same-origin'];
 $valid = ['csrf' => 'jeton', 'vhosts' => ['demo' => ['host' => 'demo.localhost', 'root' => '']]];
 $request(['HTTP_HOST' => 'manager.localhost', 'HTTP_ORIGIN' => 'http://localhost', 'HTTP_SEC_FETCH_SITE' => 'same-site']);
