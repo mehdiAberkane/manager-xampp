@@ -143,7 +143,7 @@ Et en haut de `manager/index.php` :
 
 La CI (GitHub Actions) vérifie chaque PR : secrets (Gitleaks), syntaxe PHP 8.2, PHPStan, Semgrep, format (PHP-CS-Fixer) et tests.
 
-- Tests : `C:\xampp\php\php.exe tests/run.php`. Dans la CI, l'extension PCOV mesure en plus la couverture : le tableau par fichier (lignes couvertes, pourcentage) s'affiche à la fin des tests et dans le résumé du job Tests. Les tests couvrent `vhosts.php`, `scan.php` (sur des projets factices) et les deux pages : `index.php` et `config.php` sont lancés comme une requête dans un processus PHP à part (`tests/page-prepend.php`), avec un htdocs, une conf Apache et une session temporaires ; le vrai htdocs et la vraie conf ne sont jamais touchés. Sans PCOV (XAMPP), les tests tournent sans mesure.
+- Tests : `C:\xampp\php\php.exe tests/run.php`. Dans la CI, l'extension PCOV mesure en plus la couverture : le tableau par fichier (lignes couvertes, pourcentage) s'affiche à la fin des tests et dans le résumé du job Tests. Le job échoue sous 85 % au total, sous 80 % pour un fichier, ou si un fichier PHP du dossier n'est chargé par aucun test (`COVERAGE_MIN_TOTAL` et `COVERAGE_MIN_FILE` dans `tests/coverage.php`). Les tests couvrent `vhosts.php`, `scan.php` (sur des projets factices) et les deux pages : `index.php` et `config.php` sont lancés comme une requête dans un processus PHP à part (`tests/page-prepend.php`), avec un htdocs, une conf Apache et une session temporaires ; le vrai htdocs et la vraie conf ne sont jamais touchés. Sans PCOV (XAMPP), les tests tournent sans mesure.
 - Format : le code suit la norme PER-CS (`.php-cs-fixer.dist.php`). Avec [PHP-CS-Fixer](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/releases) (le `.phar`, de la même version que la CI) :
 
   ```bash

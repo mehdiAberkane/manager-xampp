@@ -317,12 +317,42 @@ $report = coverageMarkdown($stats);
 check('rapport : pourcentage par fichier', str_contains($report, "| `a.php` | 2 / 4 | 50,0 % |"));
 check('rapport : fichier non chargé à 0 %', str_contains($report, "| `b.php` | non chargé par les tests | 0 % |"));
 check('rapport : total des fichiers chargés', str_contains($report, "| **Fichiers chargés** | **2 / 4** | **50,0 %** |"));
+check('seuils : couverture suffisante, aucun échec', coverageFailures(
+    ['a.php' => ['covered' => 9, 'total' => 10, 'loaded' => true], 'b.php' => ['covered' => 17, 'total' => 20, 'loaded' => true]],
+    85.0,
+    80.0,
+) === []);
+check('seuils : total sous le seuil', coverageFailures(
+    ['a.php' => ['covered' => 84, 'total' => 100, 'loaded' => true]],
+    85.0,
+    80.0,
+) === ['total : 84,0 %, sous le seuil de 85,0 %']);
+check('seuils : fichier sous le plancher, même si le total passe', coverageFailures(
+    ['a.php' => ['covered' => 7, 'total' => 10, 'loaded' => true], 'b.php' => ['covered' => 100, 'total' => 100, 'loaded' => true]],
+    85.0,
+    80.0,
+) === ['a.php : 70,0 %, sous le plancher de 80,0 % par fichier']);
+check('seuils : fichier jamais chargé', coverageFailures(
+    ['a.php' => ['covered' => 10, 'total' => 10, 'loaded' => true], 'neuf.php' => ['covered' => 0, 'total' => 0, 'loaded' => false]],
+    85.0,
+    80.0,
+) === ["neuf.php n'est chargé par aucun test"]);
+check('rapport : seuils affichés', str_contains($report, 'Seuils : 85,0 % au total, 80,0 % par fichier'));
 check('fichiers mesurés : pages, scan.php et vhosts.php, pas les tests', array_keys(projectPhpFiles(dirname(__DIR__))) === ['config.php', 'index.php', 'scan.php', 'vhosts.php']);
 
 if (extension_loaded('pcov')) {
     \pcov\stop();
-    $report = coverageMarkdown(coverageByFile(mergeCoverage(\pcov\collect(\pcov\all), ...PageRuns::$coverage), projectPhpFiles(dirname(__DIR__))));
+    $coverage = coverageByFile(mergeCoverage(\pcov\collect(\pcov\all), ...PageRuns::$coverage), projectPhpFiles(dirname(__DIR__)));
+    $report = coverageMarkdown($coverage);
+    $failures = coverageFailures($coverage, COVERAGE_MIN_TOTAL, COVERAGE_MIN_FILE);
+    foreach ($failures as $failure) {
+        $report .= "\n**Couverture insuffisante** : $failure.\n";
+    }
     echo "\n== Couverture\n$report";
+    // Below the thresholds, the job fails like a failed check.
+    foreach ($failures as $failure) {
+        check("couverture : $failure", false);
+    }
     $summary = getenv('GITHUB_STEP_SUMMARY');
     if (is_string($summary) && $summary !== '') {
         file_put_contents($summary, "## Couverture des tests\n\n$report", FILE_APPEND);
