@@ -1,4 +1,5 @@
 <?php
+
 // Fonctions partagées : liste des projets et gestion des vhosts Apache.
 
 const ROOT = __DIR__ . '/..';

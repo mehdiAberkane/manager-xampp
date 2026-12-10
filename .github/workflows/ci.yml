@@ -1,4 +1,4 @@
-# CI du manager : secrets, syntaxe, qualité, sécurité et tests.
+# CI du manager : secrets, syntaxe, qualité, format, sécurité et tests.
 # Les actions sont épinglées par SHA (Dependabot les met à jour, voir .github/dependabot.yml).
 name: CI
 
@@ -55,6 +55,19 @@ jobs:
           coverage: none
           tools: phpstan:2.3.4
       - run: phpstan analyse --no-progress --error-format=github
+
+  format:
+    name: Format (PHP-CS-Fixer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.2'
+          coverage: none
+          tools: php-cs-fixer:3.95.33
+      # Norme PER-CS, voir .php-cs-fixer.dist.php. Échoue et affiche le diff si un fichier s'en écarte.
+      - run: php-cs-fixer fix --dry-run --diff --show-progress=none
 
   semgrep:
     name: Sécurité (Semgrep)

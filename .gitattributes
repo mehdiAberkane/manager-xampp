@@ -1,0 +1,3 @@
+# PHP en LF partout, y compris sous Windows : les chaînes multilignes de
+# vhosts.php finissent dans la conf Apache et les tests attendent des \n.
+*.php text eol=lf

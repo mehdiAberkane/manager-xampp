@@ -1,4 +1,5 @@
 <?php
+
 // Tests unitaires de vhosts.php, sans dépendance : php tests/run.php (code de sortie 1 en cas d'échec).
 // Ils tournent sous Windows (XAMPP) comme dans la CI Linux : rien n'y dépend d'Apache ni du vrai htdocs.
 
@@ -37,29 +38,39 @@ foreach (['liste vide' => [], 'trois vhosts' => $vhosts] as $case => $list) {
     preg_match_all('/ServerName (\S+)/', $conf, $names);
     check("$case : localhost est le premier vhost (MAN-5)", ($names[1][0] ?? '') === 'localhost');
     check("$case : manager.localhost est déclaré (MAN-2)", in_array(MANAGER_HOST, $names[1], true));
-    check("$case : manager.localhost ne sert que le dossier manager",
-        (bool) preg_match('#ServerName manager\.localhost\s+DocumentRoot "[^"]+/manager"#', $conf));
+    check(
+        "$case : manager.localhost ne sert que le dossier manager",
+        (bool) preg_match('#ServerName manager\.localhost\s+DocumentRoot "[^"]+/manager"#', $conf),
+    );
     check("$case : nombre de vhosts", count($blocks) === 2 + count($list));
     foreach ($blocks as [, $address, $body]) {
         check("$case : vhost en *:80", $address === '*:80');
-        check("$case : Require local avec AuthMerging And (MAN-1)",
-            (bool) preg_match('#<Location "/">\s+AuthMerging And\s+Require local\s+</Location>#', $body));
+        check(
+            "$case : Require local avec AuthMerging And (MAN-1)",
+            (bool) preg_match('#<Location "/">\s+AuthMerging And\s+Require local\s+</Location>#', $body),
+        );
     }
-    check("$case : le hash et la version sont exposés",
+    check(
+        "$case : le hash et la version sont exposés",
         str_contains($conf, 'SetEnv MANAGER_VHOSTS ' . configHash($list))
-        && str_contains($conf, 'SetEnv MANAGER_CONF_VERSION ' . CONF_VERSION));
+        && str_contains($conf, 'SetEnv MANAGER_CONF_VERSION ' . CONF_VERSION),
+    );
     check("$case : aucun Require all granted", !str_contains($conf, 'Require all granted'));
 }
 $proxyHost = 'proxy.localhost';
 $conf = renderConf($vhosts);
-check('proxy : 127.0.0.1 puis [::1] en secours, WebSockets compris (MAN-13)',
+check(
+    'proxy : 127.0.0.1 puis [::1] en secours, WebSockets compris (MAN-13)',
     str_contains($conf, "BalancerMember http://127.0.0.1:18080 upgrade=websocket\n")
     && str_contains($conf, "BalancerMember http://[::1]:18080 upgrade=websocket status=+H\n")
     && str_contains($conf, "ProxyPass / balancer://$proxyHost/\n")
-    && str_contains($conf, "ProxyPassReverse / balancer://$proxyHost/\n"));
-check('proxy : modules du balancer chargés (MAN-13)',
+    && str_contains($conf, "ProxyPassReverse / balancer://$proxyHost/\n"),
+);
+check(
+    'proxy : modules du balancer chargés (MAN-13)',
     str_contains($conf, "<IfModule !mod_proxy_balancer.c>\n    LoadModule proxy_balancer_module modules/mod_proxy_balancer.so\n</IfModule>")
-    && str_contains($conf, 'LoadModule slotmem_shm_module') && str_contains($conf, 'LoadModule lbmethod_byrequests_module'));
+    && str_contains($conf, 'LoadModule slotmem_shm_module') && str_contains($conf, 'LoadModule lbmethod_byrequests_module'),
+);
 check('sans vhost à port, aucun module chargé (MAN-13)', !str_contains(renderConf([]), 'LoadModule'));
 check('plus de proxy vers « localhost » (MAN-13)', !str_contains($conf, 'http://localhost:'));
 check('lien direct redirigé', str_contains(renderConf($vhosts), 'Redirect 302 / "https://lien.localhost:8443/"'));
@@ -100,7 +111,7 @@ check('sans lien : http://domaine/', vhostUrl(['host' => 'x.localhost']) === 'ht
 
 section('suggestedHost et needsHostsEntry (MAN-8)');
 foreach (['日本語' => 'projet.localhost', '---' => 'projet.localhost', 'été' => 'ete.localhost',
-             'Café Crème' => 'cafe-creme.localhost', 'Mon Projet 2' => 'mon-projet-2.localhost'] as $name => $expected) {
+    'Café Crème' => 'cafe-creme.localhost', 'Mon Projet 2' => 'mon-projet-2.localhost'] as $name => $expected) {
     check("suggestedHost(« $name »)", suggestedHost($name) === $expected && preg_match(HOST_PATTERN, $expected));
 }
 $hosts = "127.0.0.1 a.test#note\n127.0.0.1  b.test # note\n::1 c.test\n127.0.0.1 x.test d.test\n#127.0.0.1 e.test\n127.0.0.1 f.test.exemple\n";
