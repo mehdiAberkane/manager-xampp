@@ -246,7 +246,7 @@ check('stackVersions : XAMPP, PHP et la base', ($versions['PHP'] ?? '') === PHP_
 
 section('handleConfigPost : formulaire de config (MAN-17)');
 $saved = null;
-$save = function (array $vhosts) use (&$saved): ?string {
+$save = function (array $vhosts) use (&$saved): null {
     $saved = $vhosts;
     return null;
 };
