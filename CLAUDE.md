@@ -15,7 +15,8 @@ Le fonctionnement est décrit dans `README.md`.
 ## Exceptions à la façon de travailler
 
 - **CI GitHub Actions** (`.github/workflows/ci.yml`) sur chaque PR et sur `main` : Gitleaks,
-  `php -l` en PHP 8.2, PHPStan niveau 5 (`phpstan.neon`), Semgrep (`p/php`) et `tests/run.php`.
+  `php -l` en PHP 8.2, PHPStan niveau 5 (`phpstan.neon`), PHP-CS-Fixer (norme PER-CS,
+  `.php-cs-fixer.dist.php`, version figée dans la CI), Semgrep (`p/php`) et `tests/run.php`.
   `main` n'est pas protégée et la fusion automatique n'est pas activée sur le dépôt : attends
   que la CI soit verte avant de fusionner (`gh pr checks <n°> --watch` en arrière-plan).
 - **`gh` n'est pas dans le PATH** des outils Bash et PowerShell : appelle-le par son chemin,
@@ -30,6 +31,8 @@ Le fonctionnement est décrit dans `README.md`.
 
 - `C:\xampp\php\php.exe -l` sur chaque fichier PHP modifié, et `C:\xampp\php\php.exe tests/run.php`.
   Toute logique nouvelle ou corrigée de `vhosts.php` y gagne ses tests.
+- `php-cs-fixer fix --dry-run --diff` avec le `.phar` de la version de la CI (pas dans le dépôt :
+  dans le dossier temporaire). Les fichiers PHP sont en LF même sous Windows (`.gitattributes`).
 - `C:\xampp\apache\bin\httpd.exe -t` (lancé depuis PHP, retire les variables `AP_*`
   de l'environnement : voir `testApacheConfig()`).
 - Le rendu dans le navigateur intégré : http://localhost/ et http://manager.localhost/config.php

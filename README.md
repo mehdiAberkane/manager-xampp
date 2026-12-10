@@ -59,7 +59,7 @@ La page de configuration modifie la conf d'Apache, elle est donc :
 - envoyée avec une `Content-Security-Policy` stricte, `X-Frame-Options: DENY` et `X-Content-Type-Options: nosniff` ;
 - limitée aux dossiers existants de `htdocs`, avec des noms de domaine et des dossiers web validés.
 
-Le dossier `manager` ne sert sur le web que ses pages et leurs ressources : son `.htaccess` refuse `vhosts.json` (projets, domaines, ports internes), les `.md`, `.neon` et `.yml`, et `tests/` a le sien.
+Le dossier `manager` ne sert sur le web que ses pages et leurs ressources : son `.htaccess` refuse `vhosts.json` (projets, domaines, ports internes), les fichiers cachés (`.php-cs-fixer.dist.php`…), les `.md`, `.neon` et `.yml`, et `tests/` a le sien.
 
 À l'installation, tant qu'Apache n'a pas chargé `manager.localhost`, la page reste ouverte sur `http://localhost/manager/config.php` : enregistrez, redémarrez Apache, puis rouvrez-la.
 
@@ -134,6 +134,21 @@ Les constantes en haut de `manager/index.php` :
 - `IGNORED_DIRS` : dossiers exclus du scan ;
 - `EXT_TECH` : correspondance extension → techno ;
 - `TECH_COLORS` : couleur du badge pour chaque techno.
+
+## Développement
+
+La CI (GitHub Actions) vérifie chaque PR : secrets (Gitleaks), syntaxe PHP 8.2, PHPStan, Semgrep, format (PHP-CS-Fixer) et tests.
+
+- Tests : `C:\xampp\php\php.exe tests/run.php`
+- Format : le code suit la norme PER-CS (`.php-cs-fixer.dist.php`). Avec [PHP-CS-Fixer](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/releases) (le `.phar`, de la même version que la CI) :
+
+  ```bash
+  C:\xampp\php\php.exe php-cs-fixer.phar fix --dry-run --diff   # voir les écarts
+  C:\xampp\php\php.exe php-cs-fixer.phar fix                    # les corriger
+  ```
+
+- Les fichiers PHP restent en LF, même sous Windows (`.gitattributes`) : leurs chaînes multilignes finissent dans la conf Apache.
+- Le commit de formatage initial est ignoré par `git blame` avec `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 ## Revenir au dashboard XAMPP
 
