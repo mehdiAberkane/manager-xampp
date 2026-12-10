@@ -2,11 +2,13 @@
 
 // Fonctions partagées : liste des projets et gestion des vhosts Apache.
 
-const ROOT = __DIR__ . '/..';
 const APACHE_DIR = __DIR__ . '/../../apache';
-const VHOSTS_FILE = __DIR__ . '/vhosts.json';
-const VHOSTS_CONF = APACHE_DIR . '/conf/extra/httpd-manager-vhosts.conf';
-const VHOSTS_INCLUDE_IN = APACHE_DIR . '/conf/extra/httpd-vhosts.conf';
+// The paths the pages read and write can be set beforehand: tests/page-prepend.php points them to a temporary
+// folder, so the page tests never scan the real htdocs nor touch the real Apache conf.
+defined('ROOT') || define('ROOT', __DIR__ . '/..');
+defined('VHOSTS_FILE') || define('VHOSTS_FILE', __DIR__ . '/vhosts.json');
+defined('VHOSTS_CONF') || define('VHOSTS_CONF', APACHE_DIR . '/conf/extra/httpd-manager-vhosts.conf');
+defined('VHOSTS_INCLUDE_IN') || define('VHOSTS_INCLUDE_IN', APACHE_DIR . '/conf/extra/httpd-vhosts.conf');
 const VHOSTS_INCLUDE = 'IncludeOptional "conf/extra/httpd-manager-vhosts.conf"';
 const HOSTS_FILE = 'C:/Windows/System32/drivers/etc/hosts';
 const HOST_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/';
@@ -321,6 +323,39 @@ function isIncludeActive(string $includer): bool
 {
     $file = preg_quote('conf/extra/httpd-manager-vhosts.conf', '/');
     return (bool) preg_match('/^[ \t]*IncludeOptional[ \t]+"?' . $file . '"?[ \t]*\r?$/mi', $includer);
+}
+
+/**
+ * Config form submission (config.php): origin and CSRF checks, validation, then the save step, which is
+ * injected so that the tests never run httpd -t nor write the Apache conf.
+ *
+ * status: 403 or 400 (refused, text is the reason), 303 (saved, text is the message to flash),
+ * 200 (form shown again with its errors, text is the save error if any).
+ *
+ * @param array<mixed> $post
+ * @param list<string> $projects
+ * @param callable(array<string, array<string, mixed>>): ?string $save
+ * @return array{status: int, text: string, errors: array<mixed>, form: array<mixed>}
+ */
+function handleConfigPost(array $post, string $csrf, array $projects, callable $save): array
+{
+    // On top of the token: a form sent from another origin (a lab on localhost) is refused.
+    if (!isSameOriginRequest()) {
+        return ['status' => 403, 'text' => 'Requête venant d\'une autre origine, refusée.', 'errors' => [], 'form' => []];
+    }
+    if (!hash_equals($csrf, (string) ($post['csrf'] ?? ''))) {
+        return ['status' => 400, 'text' => 'Jeton de formulaire invalide, rechargez la page.', 'errors' => [], 'form' => []];
+    }
+    $input = is_array($post['vhosts'] ?? null) ? $post['vhosts'] : [];
+    [$vhosts, $errors] = validateVhosts($input, $projects);
+    if ($errors) {
+        return ['status' => 200, 'text' => '', 'errors' => $errors, 'form' => $input];
+    }
+    $error = $save($vhosts);
+    if ($error === null) {
+        return ['status' => 303, 'text' => 'Vhosts enregistrés (' . count($vhosts) . ').', 'errors' => [], 'form' => []];
+    }
+    return ['status' => 200, 'text' => $error, 'errors' => [], 'form' => $input];
 }
 
 /** Écrit la conf Apache et vhosts.json. Retourne un message d'erreur, ou null si tout s'est bien passé. */

@@ -9,6 +9,8 @@ if (extension_loaded('pcov')) {
     \pcov\start();
 }
 require __DIR__ . '/../vhosts.php';
+require __DIR__ . '/../scan.php';
+require __DIR__ . '/pages.php';
 
 // Compteurs en propriétés statiques : PHPStan ne suit pas les variables globales modifiées dans check().
 final class Results
@@ -178,6 +180,132 @@ check('envoi depuis un autre site refusé', !isSameOriginRequest());
 $request(['HTTP_HOST' => 'localhost']);
 check('sans en-têtes (curl local) accepté', isSameOriginRequest());
 
+section('scan.php : techno des projets (MAN-17)');
+$scanDir = makeTempDir('manager-scan');
+writeTree($scanDir, [
+    'wp/wp-config.php' => '<?php',
+    'tauri/src-tauri/tauri.conf.json' => '{}',
+    'tauri/package.json' => '{"dependencies": {"react": "1"}}',
+    'go/go.mod' => 'module demo',
+    'rust/Cargo.toml' => '[package]',
+    'laravel/composer.json' => '{"require": {"laravel/framework": "11"}}',
+    'symfony/composer.json' => '{"require": {"symfony/console": "7"}}',
+    'php/composer.json' => '{}',
+    'java/pom.xml' => '<project/>',
+    'python/requirements.txt' => 'flask',
+    'next/package.json' => '{"dependencies": {"next": "15", "react": "19"}}',
+    'ts/package.json' => '{"devDependencies": {"typescript": "5"}}',
+    'abime/package.json' => '{"dependencies": "pas un objet"}',
+    'outillage/package.json' => '{}',
+    'outillage/a.py' => '', 'outillage/b.py' => '', 'outillage/c.py' => '', 'outillage/d.js' => '',
+    'extension/manifest.json' => '{"manifest_version": 3}',
+    'statique/index.html' => '', 'statique/style.css' => '', 'statique/README.md' => '',
+    'doc/README.md' => '', 'doc/node_modules/lib/x.js' => '', 'doc/vendor/y.php' => '',
+    'vide/.gitkeep' => '',
+]);
+$expected = [
+    'wp' => 'WordPress', 'tauri' => 'Tauri', 'go' => 'Go', 'rust' => 'Rust', 'laravel' => 'Laravel',
+    'symfony' => 'Symfony', 'php' => 'PHP', 'java' => 'Java', 'python' => 'Python', 'next' => 'Next.js',
+    'ts' => 'TypeScript', 'abime' => 'Node.js', 'outillage' => 'Python', 'extension' => 'Extension Chrome',
+    'statique' => 'HTML/CSS', 'doc' => 'Markdown', 'vide' => 'Inconnu',
+];
+foreach ($expected as $project => $tech) {
+    $scan = scanProject("$scanDir/$project");
+    check("scanProject($project) : $tech", $scan['tech'] === $tech);
+}
+$scan = scanProject("$scanDir/doc");
+check('scanProject : node_modules et vendor ignorés', $scan['files'] === 1 && $scan['truncated'] === false);
+touch("$scanDir/statique/index.html", 1_700_000_000);
+touch("$scanDir/statique/style.css", 1_700_000_100);
+touch("$scanDir/statique/README.md", 1_600_000_000);
+touch("$scanDir/statique", 1_500_000_000);
+check('scanProject : date du fichier le plus récent', scanProject("$scanDir/statique")['mtime'] === 1_700_000_100);
+check('dominantTech : rien à compter', dominantTech([]) === 'Inconnu');
+check('dominantTech : le Markdown passe après le reste', dominantTech(['Markdown' => 9, 'Go' => 1]) === 'Go');
+check(
+    'detectJsFramework : le JavaScript reste si les autres fichiers ne dominent pas',
+    detectJsFramework("$scanDir/outillage/package.json", ['Python' => 3, 'JavaScript' => 2]) === 'Node.js',
+);
+removeTree($scanDir);
+
+section('scan.php : cache, dates et versions (MAN-17)');
+$project = ['name' => 'demo', 'tech' => 'Go', 'mtime' => 1, 'files' => 2, 'truncated' => false];
+check('cache valide', isValidCache(['at' => 1, 'projects' => [$project], 'versions' => []]));
+check('cache illisible refusé', !isValidCache(null) && !isValidCache('texte'));
+check('cache sans date refusé', !isValidCache(['projects' => [], 'versions' => []]));
+check('cache avec un projet incomplet refusé', !isValidCache(['at' => 1, 'projects' => [['name' => 'demo']], 'versions' => []]));
+check('cache avec un mauvais type refusé', !isValidCache(['at' => 1, 'projects' => [['files' => '2'] + $project], 'versions' => []]));
+$day = 86400;
+foreach ([0 => "aujourd'hui", 1 => 'hier', 5 => 'il y a 5 jours', 65 => 'il y a 2 mois', 400 => 'il y a 1 an', 800 => 'il y a 2 ans'] as $days => $label) {
+    check("relativeDate(-$days j) : $label", relativeDate(time() - $days * $day) === $label);
+}
+check('commandOutput : sortie du programme', commandOutput([PHP_BINARY, '-r', 'echo "ok";']) === 'ok');
+check('commandOutput : programme introuvable', commandOutput([__DIR__ . '/introuvable.exe']) === '');
+$versions = stackVersions();
+check('stackVersions : XAMPP, PHP et la base', ($versions['PHP'] ?? '') === PHP_VERSION && isset($versions['XAMPP']) && count($versions) === 3);
+
+section('handleConfigPost : formulaire de config (MAN-17)');
+$saved = null;
+$save = function (array $vhosts) use (&$saved): ?string {
+    $saved = $vhosts;
+    return null;
+};
+$failingSave = fn(array $vhosts): ?string => "Apache refuse la configuration";
+$sameOrigin = ['HTTP_HOST' => 'manager.localhost', 'HTTP_ORIGIN' => 'http://manager.localhost', 'HTTP_SEC_FETCH_SITE' => 'same-origin'];
+$valid = ['csrf' => 'jeton', 'vhosts' => ['demo' => ['host' => 'demo.localhost', 'root' => '']]];
+$request(['HTTP_HOST' => 'manager.localhost', 'HTTP_ORIGIN' => 'http://localhost', 'HTTP_SEC_FETCH_SITE' => 'same-site']);
+$result = handleConfigPost($valid, 'jeton', ['demo'], $save);
+check('envoi depuis un lab refusé (403)', $result['status'] === 403 && $saved === null);
+$request($sameOrigin);
+$result = handleConfigPost(['csrf' => 'faux'] + $valid, 'jeton', ['demo'], $save);
+check('jeton CSRF faux refusé (400)', $result['status'] === 400 && $saved === null);
+$result = handleConfigPost(['vhosts' => $valid['vhosts']], 'jeton', ['demo'], $save);
+check('jeton CSRF absent refusé (400)', $result['status'] === 400 && $saved === null);
+$result = handleConfigPost(['csrf' => 'jeton', 'vhosts' => ['demo' => ['host' => 'pas valide', 'root' => '']]], 'jeton', ['demo'], $save);
+check('domaine invalide : formulaire réaffiché avec l\'erreur', $result['status'] === 200 && isset($result['errors']['demo'])
+    && $result['form']['demo']['host'] === 'pas valide' && $saved === null);
+$result = handleConfigPost($valid, 'jeton', ['demo'], $save);
+check('enregistrement réussi (303)', $result['status'] === 303 && $result['text'] === 'Vhosts enregistrés (1).'
+    && $saved === ['demo' => ['host' => 'demo.localhost', 'root' => '']]);
+$result = handleConfigPost($valid, 'jeton', ['demo'], $failingSave);
+check('refus d\'Apache : message affiché, formulaire gardé', $result['status'] === 200
+    && $result['text'] === 'Apache refuse la configuration' && $result['form'] === $valid['vhosts']);
+
+section('Pages index.php et config.php, lancées comme une requête (MAN-17)');
+$pageDir = makeTempDir('manager-pages');
+writeTree($pageDir, ['htdocs/demo/go.mod' => 'module demo', 'htdocs/site/index.html' => '<p>']);
+$local = ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_HOST' => 'localhost', 'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/'];
+$page = runPage($pageDir, 'index.php', $local);
+check('index.php : liste des projets du htdocs de test', $page['status'] === 200 && str_contains($page['body'], 'demo')
+    && str_contains($page['body'], 'site') && str_contains($page['body'], '>Go<'));
+check('index.php : cache écrit dans le dossier de test', is_file("$pageDir/htdocs-manager-cache.json"));
+check('index.php : client du réseau refusé (403)', runPage($pageDir, 'index.php', ['REMOTE_ADDR' => '192.168.1.20'] + $local)['status'] === 403);
+check('index.php : Host étranger refusé (403)', runPage($pageDir, 'index.php', ['HTTP_HOST' => 'evil.example'] + $local)['status'] === 403);
+check('index.php : manager.localhost renvoie vers localhost (302)', runPage($pageDir, 'index.php', ['HTTP_HOST' => 'manager.localhost'] + $local)['status'] === 302);
+check('index.php : rafraîchir puis revenir en GET (303)', runPage($pageDir, 'index.php', ['REQUEST_METHOD' => 'POST'] + $local, ['refresh' => '1'])['status'] === 303);
+
+$manager = ['HTTP_HOST' => 'manager.localhost'] + $local;
+$page = runPage($pageDir, 'config.php', $manager);
+check('config.php : formulaire avec les projets du htdocs de test', $page['status'] === 200
+    && str_contains($page['body'], 'name="vhosts[demo][host]"') && str_contains($page['body'], 'jeton-de-test'));
+check('config.php : client du réseau refusé (403)', runPage($pageDir, 'config.php', ['REMOTE_ADDR' => '192.168.1.20'] + $manager)['status'] === 403);
+check('config.php : Host étranger refusé (403)', runPage($pageDir, 'config.php', ['HTTP_HOST' => 'evil.example'] + $local)['status'] === 403);
+check(
+    'config.php : localhost renvoie vers manager.localhost une fois la conf chargée (302)',
+    runPage($pageDir, 'config.php', ['MANAGER_CONF_VERSION' => CONF_VERSION] + $local)['status'] === 302,
+);
+check('config.php : reste ouverte sur localhost avant le premier redémarrage', runPage($pageDir, 'config.php', $local)['status'] === 200);
+$post = ['REQUEST_METHOD' => 'POST'] + $manager;
+check(
+    'config.php : envoi depuis un lab refusé (403)',
+    runPage($pageDir, 'config.php', ['HTTP_ORIGIN' => 'http://localhost'] + $post, ['csrf' => 'jeton-de-test'])['status'] === 403,
+);
+check('config.php : jeton CSRF faux refusé (400)', runPage($pageDir, 'config.php', $post, ['csrf' => 'faux'])['status'] === 400);
+$page = runPage($pageDir, 'config.php', $post, ['csrf' => 'jeton-de-test', 'vhosts' => ['demo' => ['host' => 'pas valide', 'root' => '']]]);
+check('config.php : domaine invalide affiché, rien écrit', $page['status'] === 200
+    && str_contains($page['body'], 'Nom de domaine invalide') && !is_file("$pageDir/vhosts.json") && !is_file("$pageDir/httpd-manager-vhosts.conf"));
+removeTree($pageDir);
+
 section('Couverture : calcul et rapport (MAN-16)');
 $stats = coverageByFile(
     ['/p/a.php' => [3 => 1, 4 => -1, 5 => 2, 6 => -2, 7 => 0]],
@@ -189,11 +317,11 @@ $report = coverageMarkdown($stats);
 check('rapport : pourcentage par fichier', str_contains($report, "| `a.php` | 2 / 4 | 50,0 % |"));
 check('rapport : fichier non chargé à 0 %', str_contains($report, "| `b.php` | non chargé par les tests | 0 % |"));
 check('rapport : total des fichiers chargés', str_contains($report, "| **Fichiers chargés** | **2 / 4** | **50,0 %** |"));
-check('fichiers mesurés : pages et vhosts.php, pas les tests', array_keys(projectPhpFiles(dirname(__DIR__))) === ['config.php', 'index.php', 'vhosts.php']);
+check('fichiers mesurés : pages, scan.php et vhosts.php, pas les tests', array_keys(projectPhpFiles(dirname(__DIR__))) === ['config.php', 'index.php', 'scan.php', 'vhosts.php']);
 
 if (extension_loaded('pcov')) {
     \pcov\stop();
-    $report = coverageMarkdown(coverageByFile(\pcov\collect(\pcov\all), projectPhpFiles(dirname(__DIR__))));
+    $report = coverageMarkdown(coverageByFile(mergeCoverage(\pcov\collect(\pcov\all), ...PageRuns::$coverage), projectPhpFiles(dirname(__DIR__))));
     echo "\n== Couverture\n$report";
     $summary = getenv('GITHUB_STEP_SUMMARY');
     if (is_string($summary) && $summary !== '') {

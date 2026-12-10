@@ -59,7 +59,7 @@ La page de configuration modifie la conf d'Apache, elle est donc :
 - envoyée avec une `Content-Security-Policy` stricte, `X-Frame-Options: DENY` et `X-Content-Type-Options: nosniff` ;
 - limitée aux dossiers existants de `htdocs`, avec des noms de domaine et des dossiers web validés.
 
-Le dossier `manager` ne sert sur le web que ses pages et leurs ressources : son `.htaccess` refuse `vhosts.json` (projets, domaines, ports internes), les fichiers cachés (`.php-cs-fixer.dist.php`…), les `.md`, `.neon` et `.yml`, et `tests/` a le sien.
+Le dossier `manager` ne sert sur le web que ses pages et leurs ressources : son `.htaccess` refuse `vhosts.json` (projets, domaines, ports internes), `vhosts.php` et `scan.php` (inclus par les pages, jamais appelés), les fichiers cachés (`.php-cs-fixer.dist.php`…), les `.md`, `.neon` et `.yml`, et `tests/` a le sien.
 
 À l'installation, tant qu'Apache n'a pas chargé `manager.localhost`, la page reste ouverte sur `http://localhost/manager/config.php` : enregistrez, redémarrez Apache, puis rouvrez-la.
 
@@ -117,7 +117,8 @@ La liste des projets n'est servie qu'à cette machine, via `localhost`, `127.0.0
 | --- | --- |
 | `manager/index.php` | La liste des projets |
 | `manager/config.php` | La configuration des vhosts |
-| `manager/vhosts.php` | Fonctions partagées (liste des projets, génération et vérification des vhosts) |
+| `manager/vhosts.php` | Fonctions partagées (liste des projets, génération et vérification des vhosts, formulaire de config) |
+| `manager/scan.php` | Analyse des projets pour la liste (techno, dernière modification, versions) |
 | `manager/style.css` | Styles communs aux deux pages |
 | `manager/favicon.svg` | L'icône (table de mixage) |
 | `manager/vhosts.json` | Vhosts configurés (local, non versionné) |
@@ -127,19 +128,22 @@ La liste des projets n'est servie qu'à cette machine, via `localhost`, `127.0.0
 
 ## Configuration
 
-Les constantes en haut de `manager/index.php` :
+Les constantes en haut de `manager/scan.php` :
 
 - `MAX_FILES` : nombre max de fichiers analysés par projet ;
-- `CACHE_TTL` : durée du cache en secondes ;
 - `IGNORED_DIRS` : dossiers exclus du scan ;
-- `EXT_TECH` : correspondance extension → techno ;
+- `EXT_TECH` : correspondance extension → techno.
+
+Et en haut de `manager/index.php` :
+
+- `CACHE_TTL` : durée du cache en secondes ;
 - `TECH_COLORS` : couleur du badge pour chaque techno.
 
 ## Développement
 
 La CI (GitHub Actions) vérifie chaque PR : secrets (Gitleaks), syntaxe PHP 8.2, PHPStan, Semgrep, format (PHP-CS-Fixer) et tests.
 
-- Tests : `C:\xampp\php\php.exe tests/run.php`. Dans la CI, l'extension PCOV mesure en plus la couverture : le tableau par fichier (lignes couvertes, pourcentage) s'affiche à la fin des tests et dans le résumé du job Tests. `index.php` et `config.php` n'ont pas encore de tests et sortent à 0 %. Sans PCOV (XAMPP), les tests tournent sans mesure.
+- Tests : `C:\xampp\php\php.exe tests/run.php`. Dans la CI, l'extension PCOV mesure en plus la couverture : le tableau par fichier (lignes couvertes, pourcentage) s'affiche à la fin des tests et dans le résumé du job Tests. Les tests couvrent `vhosts.php`, `scan.php` (sur des projets factices) et les deux pages : `index.php` et `config.php` sont lancés comme une requête dans un processus PHP à part (`tests/page-prepend.php`), avec un htdocs, une conf Apache et une session temporaires ; le vrai htdocs et la vraie conf ne sont jamais touchés. Sans PCOV (XAMPP), les tests tournent sans mesure.
 - Format : le code suit la norme PER-CS (`.php-cs-fixer.dist.php`). Avec [PHP-CS-Fixer](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/releases) (le `.phar`, de la même version que la CI) :
 
   ```bash

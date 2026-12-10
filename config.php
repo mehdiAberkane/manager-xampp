@@ -43,28 +43,21 @@ $message = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    // En plus du jeton : un formulaire envoyé depuis une autre origine (un lab sur localhost) est refusé.
-    if (!isSameOriginRequest()) {
-        http_response_code(403);
-        exit('Requête venant d\'une autre origine, refusée.');
+    $result = handleConfigPost($_POST, $_SESSION['csrf'], $projects, saveVhosts(...));
+    if ($result['status'] === 403 || $result['status'] === 400) {
+        http_response_code($result['status']);
+        exit($result['text']);
     }
-    if (!hash_equals($_SESSION['csrf'], (string) ($_POST['csrf'] ?? ''))) {
-        http_response_code(400);
-        exit('Jeton de formulaire invalide, rechargez la page.');
+    if ($result['status'] === 303) {
+        $_SESSION['flash'] = ['ok', $result['text']];
+        header('Location: config.php', true, 303);
+        exit;
     }
-    $input = is_array($_POST['vhosts'] ?? null) ? $_POST['vhosts'] : [];
-    [$newVhosts, $errors] = validateVhosts($input, $projects);
-
-    if (!$errors) {
-        $error = saveVhosts($newVhosts);
-        if ($error === null) {
-            $_SESSION['flash'] = ['ok', 'Vhosts enregistrés (' . count($newVhosts) . ').'];
-            header('Location: config.php', true, 303);
-            exit;
-        }
-        $message = ['error', $error];
+    $errors = $result['errors'];
+    if ($result['text'] !== '') {
+        $message = ['error', $result['text']];
     }
-    $form = $input;
+    $form = $result['form'];
 }
 ?>
 <!doctype html>
