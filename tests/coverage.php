@@ -47,6 +47,25 @@ function coverageByFile(array $raw, array $files): array
     return $stats;
 }
 
+/**
+ * Merges the coverage of several runs (this process and the page runs): a line is covered if one run executed it.
+ *
+ * @param array<string, array<int, int>> ...$sets
+ * @return array<string, array<int, int>>
+ */
+function mergeCoverage(array ...$sets): array
+{
+    $merged = [];
+    foreach ($sets as $set) {
+        foreach ($set as $file => $lines) {
+            foreach ($lines as $line => $hits) {
+                $merged[$file][$line] = max($merged[$file][$line] ?? $hits, $hits);
+            }
+        }
+    }
+    return $merged;
+}
+
 function coveragePercent(int $covered, int $total): string
 {
     return $total > 0 ? number_format(100 * $covered / $total, 1, ',', '') . ' %' : '0 %';

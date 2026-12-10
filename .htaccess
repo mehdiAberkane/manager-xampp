@@ -3,7 +3,8 @@
 # Refuser ici vaut pour localhost/manager/ comme pour manager.localhost. Les règles portent sur le fichier
 # lui-même (pas sur l'URL), donc la casse ou un point final ajouté sous Windows ne les contournent pas.
 # Les fichiers cachés (.php-cs-fixer.dist.php, .gitattributes...) sont des outils de développement.
+# vhosts.php et scan.php ne font que déclarer des fonctions : ils sont inclus par les pages, jamais appelés.
 # Le dossier tests/ a son propre .htaccess.
-<FilesMatch "^(vhosts\.json|\..+|.+\.(md|neon|ya?ml))$">
+<FilesMatch "^(vhosts\.(json|php)|scan\.php|\..+|.+\.(md|neon|ya?ml))$">
     Require all denied
 </FilesMatch>

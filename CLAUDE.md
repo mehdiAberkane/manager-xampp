@@ -23,8 +23,10 @@ Le fonctionnement est décrit dans `README.md`.
   `"/c/Program Files/GitHub CLI/gh.exe"` (déjà connecté au compte `mehdiAberkane`), pour ouvrir
   la PR, puis note son URL sur la carte. Il ajoute des lignes d'aide (`gh event listen`…) à sa
   sortie : relis le numéro de la PR avec `gh pr list` plutôt que de le déduire de cette sortie.
-- **Tests sans framework** : `tests/run.php` (fonctions de `vhosts.php`), lancé par la CI sous
-  Linux. La CI y mesure la couverture avec PCOV (`tests/coverage.php`, résumé du job Tests, sans
+- **Tests sans framework** : `tests/run.php` (fonctions de `vhosts.php` et `scan.php`, et les deux
+  pages lancées comme une requête par `tests/page-prepend.php`, dans un dossier temporaire : ROOT,
+  VHOSTS_FILE, VHOSTS_CONF et VHOSTS_INCLUDE_IN y sont redéfinis), lancé par la CI sous Linux.
+  Garde la logique des pages dans des fonctions testables (`scan.php`, `handleConfigPost()`). La CI y mesure la couverture avec PCOV (`tests/coverage.php`, résumé du job Tests, sans
   seuil bloquant) ; XAMPP n'a pas PCOV, la mesure est alors sautée. `tests/stubs/pcov.php` ne sert
   qu'à PHPStan. Ce qui dépend de Windows, d'Apache ou du vrai htdocs (jonctions NTFS, `httpd -t`) se
   vérifie à la main, comme ci-dessous.
