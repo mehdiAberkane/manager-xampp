@@ -69,7 +69,21 @@ foreach (['liste vide' => [], 'trois vhosts' => $vhosts] as $case => $list) {
     );
     check("$case : seul manager.localhost pose MANAGER_ORIGIN (MAN-22)", substr_count($conf, 'SetEnv MANAGER_ORIGIN 1') === 1
         && (bool) preg_match('/ServerName manager\.localhost(?:(?!<\/VirtualHost>).)*SetEnv MANAGER_ORIGIN 1/s', $conf));
+    check(
+        "$case : manager.localhost refuse tout sauf les fichiers du manager (MAN-24)",
+        (bool) preg_match('#ServerName manager\.localhost(?:(?!</VirtualHost>).)*<LocationMatch "([^"]+)">\s+Require all denied#s', $conf, $m),
+    );
+    foreach (['/' => false, '/config.php' => false, '/index.php' => false, '/style.css' => false, '/favicon.svg' => false,
+        '/phpmyadmin/index.php' => true, '/server-info' => true, '/cgi-bin/x' => true, '/vhosts.json' => true, '/config.php/x' => true] as $path => $denied) {
+        check("$case : manager.localhost$path " . ($denied ? 'refusé' : 'servi') . ' (MAN-24)', preg_match('#' . ($m[1] ?? '^$') . '#', $path) === (int) $denied);
+    }
     check("$case : aucun Require all granted", !str_contains($conf, 'Require all granted'));
+}
+// Same list in .htaccess, which also covers http://localhost/manager/.
+preg_match('/<FilesMatch "([^"]+)">\s+Require all denied/', (string) file_get_contents(__DIR__ . '/../.htaccess'), $m);
+foreach (['index.php' => false, 'config.php' => false, 'style.css' => false, 'favicon.svg' => false, '' => false, 'manager' => false,
+    'vhosts.json' => true, 'vhosts.json.bak' => true, 'mgr1.tmp' => true, 'vhosts.php' => true, 'scan.php' => true, 'README.md' => true, '.gitignore' => true] as $name => $denied) {
+    check(".htaccess : « $name » " . ($denied ? 'refusé' : 'servi') . ' (MAN-24)', preg_match('#' . ($m[1] ?? '^$') . '#', $name) === (int) $denied);
 }
 $proxyHost = 'proxy.localhost';
 $conf = renderConf($vhosts);
