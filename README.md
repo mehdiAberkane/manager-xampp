@@ -108,7 +108,12 @@ C'est la date du fichier le plus récent du dossier (et non celle du dossier lui
 
 ## Cache
 
-Le scan complet prend plusieurs secondes sous Windows. Le résultat est donc mis en cache pendant 10 minutes (`CACHE_TTL`) dans le dossier temporaire du système (`htdocs-manager-cache.json`). Les versions sont mises en cache en même temps.
+Le scan complet peut prendre plusieurs dizaines de secondes sous Windows. Le résultat est donc gardé dans le dossier temporaire du système (`htdocs-manager-cache.json`), avec les versions et la durée de l'analyse (totale et par projet, en millisecondes). La page affiche toujours ce résultat tout de suite, quel que soit son âge : l'en-tête dit quand il a été calculé et en combien de temps.
+
+- S'il a plus de 10 minutes (`CACHE_TTL`), la page demande une nouvelle analyse après s'être affichée, puis remplace les fiches sur place, sans toucher à la recherche en cours.
+- À chaque affichage, un dossier supprimé de `htdocs` disparaît de la liste, et un nouveau dossier est analysé aussitôt.
+- Une seule analyse tourne à la fois (verrou `htdocs-manager-cache.json.lock`).
+- Seule la toute première visite attend la fin de l'analyse.
 
 Pour forcer une nouvelle analyse, cliquer sur **rafraîchir** en haut de page. Ce bouton envoie un formulaire (POST) accepté seulement depuis la page elle-même, et au plus une fois toutes les 10 secondes (`REFRESH_COOLDOWN`) : un autre site ne peut pas faire tourner le scan en boucle.
 
@@ -139,7 +144,7 @@ Les constantes en haut de `manager/scan.php` :
 
 Et en haut de `manager/index.php` :
 
-- `CACHE_TTL` : durée du cache en secondes ;
+- `CACHE_TTL` : âge du cache, en secondes, à partir duquel l'analyse est refaite en arrière-plan ;
 - `TECH_COLORS` : couleur du badge pour chaque techno.
 
 ## Développement
