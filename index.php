@@ -19,11 +19,12 @@ if (!isLocalClient() || !isLocalhostName(requestHost())) {
 $nonce = base64_encode(random_bytes(16));
 // style-src 'unsafe-inline' : chaque fiche porte sa couleur de techno dans un attribut style.
 header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; "
-    . "script-src 'nonce-$nonce'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    . "script-src 'nonce-$nonce'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 
+// Âge à partir duquel la page fait refaire l'analyse, après s'être affichée.
 const CACHE_TTL = 600;
 // Délai minimum entre deux scans forcés : même un envoi répété du formulaire ne peut pas saturer le disque.
 const REFRESH_COOLDOWN = 10;
@@ -39,38 +40,40 @@ const TECH_COLORS = [
     'Nuxt' => '#00a86b', 'Svelte' => '#ff3e00', 'NestJS' => '#e0234e',
 ];
 
-// Le scan complet est lent sous Windows : on garde le résultat en cache quelques minutes.
+// Le scan complet est lent sous Windows : la page affiche toujours le dernier résultat, quel que soit son âge. S'il a
+// plus de CACHE_TTL secondes, le script de la page demande ensuite une nouvelle analyse, sans bloquer l'affichage.
 $cacheFile = sys_get_temp_dir() . '/htdocs-manager-cache.json';
-$cache = is_file($cacheFile) ? json_decode((string) file_get_contents($cacheFile), true) : null;
-if (!isValidCache($cache)) {
-    // Fichier tronqué, d'une ancienne version ou modifié à la main : on refait le scan.
-    $cache = null;
-}
+$names = projectNames();
 
 // Le scan forcé passe par un POST envoyé depuis cette page : une balise <img> ou un lien sur un autre site
 // (qui ne peuvent faire qu'un GET, ou un POST d'une autre origine) ne peut plus le déclencher.
-$forceRefresh = $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['refresh']) && isSameOriginRequest()
-    && !($cache && time() - $cache['at'] < REFRESH_COOLDOWN);
-
-if (!$forceRefresh && $cache && time() - $cache['at'] < CACHE_TTL) {
-    $projects = $cache['projects'];
-    $scannedAt = $cache['at'];
-} else {
-    $projects = [];
-    foreach (projectNames() as $name) {
-        $projects[] = ['name' => $name] + scanProject(ROOT . '/' . $name);
-    }
-    $scannedAt = time();
-    $versions = stackVersions();
-    writeFileAtomic($cacheFile, (string) json_encode(['at' => $scannedAt, 'projects' => $projects, 'versions' => $versions]));
-}
-$versions ??= $cache['versions'] ?? stackVersions();
-
-// Après un POST, on revient en GET : actualiser la page ne renvoie pas le formulaire.
+// Si une analyse tourne déjà, il n'en lance pas une seconde.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    header('Location: ' . strtok($_SERVER['REQUEST_URI'] ?? '/', '?'), true, 303);
+    $result = isset($_POST['refresh']) && isSameOriginRequest()
+        ? refreshScan($cacheFile, $names, REFRESH_COOLDOWN, false)
+        : null;
+    // On revient en GET : actualiser la page ne renvoie pas le formulaire.
+    header('Location: ' . strtok($_SERVER['REQUEST_URI'] ?? '/', '?') . ($result && !$result['written'] ? '?cache=ko' : ''), true, 303);
     exit;
 }
+
+$cache = readCache($cacheFile);
+$cacheWritten = ($_GET['cache'] ?? '') !== 'ko';
+if ($cache === null) {
+    // Première visite : rien à afficher avant la fin de l'analyse (ou de celle qu'une autre page a lancée).
+    $result = refreshScan($cacheFile, $names, REFRESH_COOLDOWN, true) ?? ['cache' => scanAll($names), 'written' => false];
+    ['cache' => $cache, 'written' => $cacheWritten] = $result;
+} else {
+    $synced = syncProjects($cache['projects'], $names);
+    if ($synced !== $cache['projects']) {
+        $cache['projects'] = $synced;
+        // Pendant une analyse, c'est elle qui écrira le cache.
+        withScanLock($cacheFile, false, fn(): bool => writeCache($cacheFile, $cache));
+    }
+}
+$projects = $cache['projects'];
+$versions = $cache['versions'];
+$isStale = time() - $cache['at'] >= CACHE_TTL;
 
 $techs = array_count_values(array_column($projects, 'tech'));
 arsort($techs);
@@ -97,10 +100,13 @@ $vhosts = loadVhosts();
     </div>
     <!-- Un div et non un p : le navigateur ferme un <p> dès qu'il rencontre un <form>, ce qui renvoyait
          le bouton « rafraîchir » à la ligne (MAN-12). -->
-    <div class="sub"><?= count($projects) ?> projets &middot; <a href="/manager/config.php">vhosts</a>
+    <div class="sub"><span id="count"><?= count($projects) ?> projets</span> &middot; <a href="/manager/config.php">vhosts</a>
         &middot; <a href="/dashboard/">dashboard XAMPP</a> &middot; <a href="/phpmyadmin/">phpMyAdmin</a>
-        &middot; analysé à <?= date('H:i', $scannedAt) ?>
+        &middot; <span id="scan" data-stale="<?= $isStale ? '1' : '' ?>">analysé <?= h(scanLabel($cache['at'], $cache['ms'])) ?></span>
         (<form method="post" class="inline-form"><button type="submit" name="refresh" value="1" class="link-btn">rafraîchir</button></form>)</div>
+    <?php if (!$cacheWritten): ?>
+        <div class="banner error">Le résultat de l'analyse n'a pas pu être enregistré dans <?= h($cacheFile) ?> : elle sera refaite à chaque visite.</div>
+    <?php endif; ?>
     <?php if (!isApplied($vhosts)): ?>
         <div class="banner">Les vhosts ont changé : redémarrez Apache (XAMPP Control Panel &rarr; Apache &rarr; Stop puis Start).</div>
     <?php endif; ?>
@@ -145,7 +151,7 @@ $vhosts = loadVhosts();
 </main>
 <script nonce="<?= h($nonce) ?>">
     const grid = document.getElementById('grid');
-    const cards = [...grid.querySelectorAll('.card')];
+    let cards = [...grid.querySelectorAll('.card')];
     const q = document.getElementById('q'), tech = document.getElementById('tech'), sort = document.getElementById('sort');
 
     function update() {
@@ -191,6 +197,39 @@ $vhosts = loadVhosts();
     restore();
     reorder();
     update();
+
+    // Analyse trop ancienne : elle est refaite en arrière-plan, puis les fiches sont remplacées sur place. La recherche
+    // et les filtres en cours ne bougent pas. Si une autre page analyse déjà, on revient voir un peu plus tard.
+    async function refreshInBackground(attempt = 1) {
+        const scan = document.getElementById('scan');
+        if (!scan.dataset.stale) return;
+        const label = scan.textContent;
+        scan.textContent = label + ', mise à jour en cours…';
+        try {
+            const response = await fetch(location.pathname, {method: 'POST', body: new URLSearchParams({refresh: '1'})});
+            if (!response.ok) throw new Error(response.status);
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const fresh = page.getElementById('scan');
+            if (fresh.dataset.stale) {
+                scan.textContent = label;
+                if (attempt < 10) setTimeout(refreshInBackground, 5000, attempt + 1);
+                return;
+            }
+            const selected = tech.value;
+            tech.replaceChildren(...page.getElementById('tech').children);
+            tech.value = selected;
+            if (tech.selectedIndex < 0) tech.value = '';
+            cards.forEach(c => c.remove());
+            cards = [...page.querySelectorAll('#grid .card')];
+            document.getElementById('count').replaceWith(page.getElementById('count'));
+            scan.replaceWith(fresh);
+            reorder();
+            update();
+        } catch (e) {
+            scan.textContent = label + ' (mise à jour impossible)';
+        }
+    }
+    refreshInBackground();
 </script>
 </body>
 </html>

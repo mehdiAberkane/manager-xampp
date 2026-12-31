@@ -265,16 +265,20 @@ check(
 removeTree($scanDir);
 
 section('scan.php : cache, dates et versions (MAN-17)');
-$project = ['name' => 'demo', 'tech' => 'Go', 'mtime' => 1, 'files' => 2, 'truncated' => false];
-check('cache valide', isValidCache(['at' => 1, 'projects' => [$project], 'versions' => []]));
+$project = ['name' => 'demo', 'tech' => 'Go', 'mtime' => 1, 'files' => 2, 'truncated' => false, 'ms' => 3];
+check('cache valide', isValidCache(['at' => 1, 'ms' => 5, 'projects' => [$project], 'versions' => []]));
+check('cache sans durée refusé (MAN-28)', !isValidCache(['at' => 1, 'projects' => [$project], 'versions' => []]));
 check('cache illisible refusé', !isValidCache(null) && !isValidCache('texte'));
 check('cache sans date refusé', !isValidCache(['projects' => [], 'versions' => []]));
-check('cache avec un projet incomplet refusé', !isValidCache(['at' => 1, 'projects' => [['name' => 'demo']], 'versions' => []]));
-check('cache avec un mauvais type refusé', !isValidCache(['at' => 1, 'projects' => [['files' => '2'] + $project], 'versions' => []]));
+check('cache avec un projet incomplet refusé', !isValidCache(['at' => 1, 'ms' => 5, 'projects' => [['name' => 'demo']], 'versions' => []]));
+check('cache avec un mauvais type refusé', !isValidCache(['at' => 1, 'ms' => 5, 'projects' => [['files' => '2'] + $project], 'versions' => []]));
 $day = 86400;
 foreach ([0 => "aujourd'hui", 1 => 'hier', 5 => 'il y a 5 jours', 65 => 'il y a 2 mois', 400 => 'il y a 1 an', 800 => 'il y a 2 ans'] as $days => $label) {
     check("relativeDate(-$days j) : $label", relativeDate(time() - $days * $day) === $label);
 }
+$noon = mktime(13, 0, 0, 12, 31, 2026);
+check('scanLabel : heure et durée (MAN-28)', scanLabel($noon, 6234, $noon + 60) === 'à 13:00 en 6,2 s');
+check('scanLabel : avec le jour si ce n\'est pas aujourd\'hui (MAN-28)', scanLabel($noon - $day, 900, $noon) === 'le 30/12 à 13:00 en 0,9 s');
 check('commandOutput : sortie du programme', commandOutput([PHP_BINARY, '-r', 'echo "ok";']) === 'ok');
 check('commandOutput : programme introuvable', commandOutput([__DIR__ . '/introuvable.exe']) === '');
 $versions = stackVersions();
@@ -319,6 +323,52 @@ check('index.php : client du réseau refusé (403)', runPage($pageDir, 'index.ph
 check('index.php : Host étranger refusé (403)', runPage($pageDir, 'index.php', ['HTTP_HOST' => 'evil.example'] + $local)['status'] === 403);
 check('index.php : manager.localhost renvoie vers localhost (302)', runPage($pageDir, 'index.php', ['HTTP_HOST' => 'manager.localhost'] + $local)['status'] === 302);
 check('index.php : rafraîchir puis revenir en GET (303)', runPage($pageDir, 'index.php', ['REQUEST_METHOD' => 'POST'] + $local, ['refresh' => '1'])['status'] === 303);
+
+
+// The page never waits for a scan once it has a result to show (MAN-28).
+$cacheFile = "$pageDir/htdocs-manager-cache.json";
+$readCache = fn(): array => json_decode((string) file_get_contents($cacheFile), true);
+check('cache : durée totale et par projet (MAN-28)', is_int($readCache()['ms']) && is_int($readCache()['projects'][0]['ms']));
+$age = function (int $seconds) use ($cacheFile, $readCache): string {
+    $json = (string) json_encode(['at' => time() - $seconds] + $readCache());
+    file_put_contents($cacheFile, $json);
+    return $json;
+};
+$old = $age(3600);
+$page = runPage($pageDir, 'index.php', $local);
+check('index.php : cache d\'une heure affiché sans rescanner (MAN-28)', $page['status'] === 200
+    && str_contains($page['body'], 'data-stale="1"') && file_get_contents($cacheFile) === $old);
+mkdir("$pageDir/htdocs/nouveau");
+$page = runPage($pageDir, 'index.php', $local);
+check('index.php : dossier créé affiché tout de suite (MAN-28)', str_contains($page['body'], 'data-name="nouveau"')
+    && in_array('nouveau', array_column($readCache()['projects'], 'name'), true));
+rmdir("$pageDir/htdocs/nouveau");
+$page = runPage($pageDir, 'index.php', $local);
+check('index.php : dossier supprimé retiré tout de suite (MAN-28)', !str_contains($page['body'], 'data-name="nouveau"')
+    && str_contains($page['body'], 'data-name="demo"'));
+check('index.php : l\'heure de l\'analyse ne change pas pour un seul dossier (MAN-28)', time() - $readCache()['at'] >= 3600);
+$refresh = ['REQUEST_METHOD' => 'POST'] + $local;
+$old = (string) file_get_contents($cacheFile);
+$lock = fopen("$cacheFile.lock", 'c');
+flock($lock, LOCK_EX);
+check(
+    'index.php : pas de second scan pendant qu\'un autre tourne (MAN-28)',
+    runPage($pageDir, 'index.php', $refresh, ['refresh' => '1'])['status'] === 303 && file_get_contents($cacheFile) === $old,
+);
+fclose($lock);
+runPage($pageDir, 'index.php', $refresh, ['refresh' => '1']);
+check('index.php : « rafraîchir » refait l\'analyse une fois le verrou libre (MAN-28)', time() - $readCache()['at'] < 60);
+$old = (string) file_get_contents($cacheFile);
+runPage($pageDir, 'index.php', $refresh, ['refresh' => '1']);
+check('index.php : pas de nouvelle analyse avant 10 secondes', file_get_contents($cacheFile) === $old);
+$age(3600);
+runPage($pageDir, 'index.php', ['HTTP_ORIGIN' => 'http://evil.example'] + $refresh, ['refresh' => '1']);
+check('index.php : « rafraîchir » venu d\'un autre site ignoré', time() - $readCache()['at'] >= 3600);
+unlink($cacheFile);
+mkdir($cacheFile);
+$page = runPage($pageDir, 'index.php', $local);
+check('index.php : le dit quand le cache ne peut pas être écrit (MAN-28)', $page['status'] === 200 && str_contains($page['body'], 'pas pu être enregistré'));
+rmdir($cacheFile);
 
 $manager = ['HTTP_HOST' => 'manager.localhost', 'MANAGER_ORIGIN' => '1'] + $local;
 $page = runPage($pageDir, 'config.php', $manager);

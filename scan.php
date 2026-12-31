@@ -162,6 +162,103 @@ function commandOutput(array $command): string
     return $output;
 }
 
+/** @return array<string, mixed> scanProject() with the name of the project and the time it took */
+function scanNamed(string $name): array
+{
+    $start = hrtime(true);
+    $scan = scanProject(ROOT . '/' . $name);
+    return ['name' => $name] + $scan + ['ms' => (int) round((hrtime(true) - $start) / 1e6)];
+}
+
+/**
+ * @param list<string> $names
+ * @return array<string, mixed> the content of the cache
+ */
+function scanAll(array $names): array
+{
+    $start = hrtime(true);
+    $projects = array_map(scanNamed(...), $names);
+    return ['at' => time(), 'ms' => (int) round((hrtime(true) - $start) / 1e6), 'projects' => $projects, 'versions' => stackVersions()];
+}
+
+/** @return array<string, mixed>|null null: no usable cache (absent, truncated, older format, edited by hand) */
+function readCache(string $file): ?array
+{
+    $cache = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+    return isValidCache($cache) ? $cache : null;
+}
+
+/** @param array<string, mixed> $cache */
+function writeCache(string $file, array $cache): bool
+{
+    $json = json_encode($cache);
+    return $json !== false && writeFileAtomic($file, $json);
+}
+
+/**
+ * Runs $work while holding the scan lock, so that only one scan runs at a time. The lock goes away with the process,
+ * even if it crashes. If the lock file cannot be opened, the work is done anyway.
+ *
+ * @template T
+ * @param callable(): T $work
+ * @return T|null null: the lock is held by another request and $wait is false
+ */
+function withScanLock(string $cacheFile, bool $wait, callable $work): mixed
+{
+    $lock = @fopen("$cacheFile.lock", 'c');
+    if ($lock !== false && !flock($lock, $wait ? LOCK_EX : LOCK_EX | LOCK_NB)) {
+        fclose($lock);
+        return null;
+    }
+    try {
+        return $work();
+    } finally {
+        if ($lock !== false) {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+}
+
+/**
+ * Full scan, written to the cache. Skipped when a scan has just ended ($cooldown seconds), including the one
+ * waited for.
+ *
+ * @param list<string> $names
+ * @return array{cache: array<string, mixed>, written: bool}|null null: another scan is running and $wait is false
+ */
+function refreshScan(string $cacheFile, array $names, int $cooldown, bool $wait): ?array
+{
+    return withScanLock($cacheFile, $wait, function () use ($cacheFile, $names, $cooldown): array {
+        $cache = readCache($cacheFile);
+        if ($cache !== null && time() - $cache['at'] < $cooldown) {
+            return ['cache' => $cache, 'written' => true];
+        }
+        $cache = scanAll($names);
+        return ['cache' => $cache, 'written' => writeCache($cacheFile, $cache)];
+    });
+}
+
+/**
+ * Keeps the cached projects in step with the folders of htdocs: the removed ones go, the new ones are scanned.
+ *
+ * @param list<array<string, mixed>> $projects
+ * @param list<string> $names
+ * @return list<array<string, mixed>>
+ */
+function syncProjects(array $projects, array $names): array
+{
+    $known = array_column($projects, null, 'name');
+    return array_map(fn(string $name): array => $known[$name] ?? scanNamed($name), $names);
+}
+
+// « à 13:00 », ou « le 30/12 à 13:00 » si l'analyse n'est pas d'aujourd'hui.
+function scanLabel(int $at, int $ms, ?int $now = null): string
+{
+    $day = date('Y-m-d', $at) === date('Y-m-d', $now ?? time()) ? '' : 'le ' . date('d/m', $at) . ' ';
+    return $day . 'à ' . date('H:i', $at) . ' en ' . number_format($ms / 1000, 1, ',', '') . ' s';
+}
+
 function stackVersions(): array
 {
     $xamppDir = dirname(__DIR__, 2);
@@ -182,13 +279,14 @@ function stackVersions(): array
 // Le cache est relu tel quel par la page : sa structure est vérifiée avant usage.
 function isValidCache(mixed $cache): bool
 {
-    if (!is_array($cache) || !is_int($cache['at'] ?? null)
+    if (!is_array($cache) || !is_int($cache['at'] ?? null) || !is_int($cache['ms'] ?? null)
         || !is_array($cache['projects'] ?? null) || !is_array($cache['versions'] ?? null)) {
         return false;
     }
     foreach ($cache['projects'] as $p) {
         if (!is_array($p) || !is_string($p['name'] ?? null) || !is_string($p['tech'] ?? null)
-            || !is_int($p['mtime'] ?? null) || !is_int($p['files'] ?? null) || !is_bool($p['truncated'] ?? null)) {
+            || !is_int($p['mtime'] ?? null) || !is_int($p['files'] ?? null) || !is_bool($p['truncated'] ?? null)
+            || !is_int($p['ms'] ?? null)) {
             return false;
         }
     }
