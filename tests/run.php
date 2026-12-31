@@ -62,6 +62,11 @@ foreach (['liste vide' => [], 'trois vhosts' => $vhosts] as $case => $list) {
         str_contains($conf, 'SetEnv MANAGER_VHOSTS ' . configHash($list))
         && str_contains($conf, 'SetEnv MANAGER_CONF_VERSION ' . CONF_VERSION),
     );
+    check(
+        "$case : /server-info et /server-status fermés au niveau serveur, avant les vhosts (MAN-21)",
+        (bool) preg_match('#<LocationMatch "\^/server-\(status\|info\)">\s+Require all denied\s+</LocationMatch>.*<VirtualHost#s', $conf)
+        && strpos($conf, '<LocationMatch') < strpos($conf, '<VirtualHost'),
+    );
     check("$case : aucun Require all granted", !str_contains($conf, 'Require all granted'));
 }
 $proxyHost = 'proxy.localhost';
