@@ -115,7 +115,7 @@ Le scan complet peut prendre plusieurs dizaines de secondes sous Windows. Le ré
 - Une seule analyse tourne à la fois (verrou `htdocs-manager-cache.json.lock`).
 - Seule la toute première visite attend la fin de l'analyse.
 
-Pour forcer une nouvelle analyse, cliquer sur **rafraîchir** en haut de page. Ce bouton envoie un formulaire (POST) accepté seulement depuis la page elle-même, et au plus une fois toutes les 10 secondes (`REFRESH_COOLDOWN`) : un autre site ne peut pas faire tourner le scan en boucle.
+Pour forcer une nouvelle analyse, cliquer sur **rafraîchir** en haut de page. Ce bouton envoie un formulaire (POST) accepté seulement depuis `http://localhost` : un autre site ne peut pas lancer l'analyse. Une page d'un lab, servie sur la même origine, le peut ; le verrou et le délai de 10 secondes entre deux analyses (`REFRESH_COOLDOWN`) l'empêchent de les empiler.
 
 La liste des projets n'est servie qu'à cette machine, via `localhost`, `127.0.0.1` ou `[::1]` : un autre nom d'hôte reçoit une erreur 403 (protection contre le DNS rebinding). Elle est envoyée avec une `Content-Security-Policy`, `X-Frame-Options: DENY` et `nosniff`.
 
