@@ -8,9 +8,17 @@ require __DIR__ . '/coverage.php';
 if (extension_loaded('pcov')) {
     \pcov\start();
 }
+require __DIR__ . '/pages.php';
+// Every path the functions read or write points to a temporary folder: the real vhosts.json and the real Apache conf
+// can never be touched, even by the tests that save.
+$stateDir = makeTempDir('manager-state');
+define('ROOT', "$stateDir/htdocs");
+define('VHOSTS_FILE', "$stateDir/vhosts.json");
+define('VHOSTS_CONF', "$stateDir/httpd-manager-vhosts.conf");
+define('VHOSTS_INCLUDE_IN', "$stateDir/httpd-vhosts.conf");
+writeTree($stateDir, ['htdocs/ok/index.php' => '', 'htdocs/spa/dist/index.html' => '', 'htdocs/autre/index.php' => '', 'httpd-vhosts.conf' => "# main\n"]);
 require __DIR__ . '/../vhosts.php';
 require __DIR__ . '/../scan.php';
-require __DIR__ . '/pages.php';
 
 // Compteurs en propriétés statiques : PHPStan ne suit pas les variables globales modifiées dans check().
 final class Results
@@ -139,7 +147,7 @@ check('dossier dont le nom contient ${ refusé (MAN-25)', isset($errors['a${PATH
 check('domaine en double refusé', isset($dup['b']));
 
 section('sanitizeVhosts et vhostUrl : vhosts.json relu (MAN-4)');
-$clean = sanitizeVhosts([
+$read = inspectVhosts([
     'ok' => ['host' => 'ok.localhost', 'root' => ''],
     'inconnu' => ['host' => 'inconnu.localhost', 'root' => ''],
     '../../evasion' => ['host' => 'evasion.localhost', 'root' => ''],
@@ -147,7 +155,12 @@ $clean = sanitizeVhosts([
     'js' => ['host' => 'js.localhost', 'root' => '', 'url' => 'javascript:alert(1)'],
     'texte' => 'pas un tableau',
 ], ['ok', 'mauvais', 'js', 'texte']);
-check('seule l\'entrée valide est gardée', array_keys($clean) === ['ok']);
+check('seule l\'entrée valide est gardée', array_keys($read['vhosts']) === ['ok']);
+check('les autres sont écartées avec leur raison (MAN-29)', array_keys($read['rejected']) === ['inconnu', '../../evasion', 'mauvais', 'js', 'texte']
+    && !in_array('', array_column($read['rejected'], 'reason'), true));
+check('projet absent distingué d\'une entrée à corriger (MAN-29)', !$read['rejected']['inconnu']['exists'] && $read['rejected']['mauvais']['exists']);
+$nested = inspectVhosts(['ok' => ['host' => ['x'], 'root' => '']], ['ok']);
+check('valeur imbriquée sans avertissement PHP (MAN-29)', $nested['vhosts'] === []);
 check('lien javascript: ignoré', vhostUrl(['host' => 'x.localhost', 'url' => 'javascript:alert(1)']) === 'http://x.localhost/');
 check('lien https gardé', vhostUrl(['host' => 'x.localhost', 'url' => 'https://x.localhost:8443/']) === 'https://x.localhost:8443/');
 check('sans lien : http://domaine/', vhostUrl(['host' => 'x.localhost']) === 'http://x.localhost/');
@@ -193,6 +206,36 @@ $windows ? chmod($file, 0644) : chmod($dir, 0755);
 check('échec : aucun fichier temporaire restant', glob("$dir/mgr*") === []);
 @unlink($file);
 @rmdir($dir);
+
+section('vhosts.json, conf et Apache d\'accord ou non (MAN-29)');
+$accept = fn(): array => [true, 'Syntax OK'];
+$state = function (string $loaded): string {
+    $_SERVER['MANAGER_VHOSTS'] = $loaded;
+    return vhostsState(loadVhosts());
+};
+check('installation neuve : rien à faire', $state('') === 'ok');
+$two = ['ok' => ['host' => 'ok.localhost', 'root' => ''], 'spa' => ['host' => 'spa.localhost', 'root' => 'dist']];
+check('enregistrement accepté', saveVhosts($two, $accept) === null && loadVhosts() === $two);
+check('conf à jour, Apache en retard : redémarrer', $state('ancien') === 'restart');
+check('tout est d\'accord : rien à faire, rien d\'écarté', $state(configHash($two)) === 'ok' && readVhosts()['rejected'] === []);
+check('aucune copie de secours dans le cas normal', glob(VHOSTS_FILE . '.*') === []);
+rename("$stateDir/htdocs/spa/dist", "$stateDir/htdocs/spa/ailleurs");
+$read = readVhosts();
+check('dossier web disparu : entrée écartée avec sa raison', array_keys($read['vhosts']) === ['ok'] && str_contains($read['rejected']['spa']['reason'], '« dist »')
+    && $read['rejected']['spa']['entry'] === $two['spa']);
+check('dossier web disparu : « enregistrez », pas « redémarrez »', $state(configHash($two)) === 'save');
+$error = saveVhosts(['ok' => $two['ok']], $accept);
+$copies = glob(VHOSTS_FILE . '.*.bak') ?: [];
+check('enregistrer sans lui garde une copie', $error === null && count($copies) === 1
+    && json_decode((string) file_get_contents($copies[0]), true) === $two);
+array_map('unlink', $copies);
+file_put_contents(VHOSTS_FILE, '{"ok": {');
+check('vhosts.json illisible : signalé', readVhosts()['unreadable'] && $state(configHash($two)) === 'save');
+saveVhosts([], $accept);
+$copies = glob(VHOSTS_FILE . '.*.bak') ?: [];
+check('vhosts.json illisible : copie gardée avant de l\'écraser', count($copies) === 1 && file_get_contents($copies[0]) === '{"ok": {' && !readVhosts()['unreadable']);
+array_map('unlink', $copies);
+unset($_SERVER['MANAGER_VHOSTS']);
 
 section('Contrôles d\'accès (MAN-2, MAN-3)');
 $request = function (array $server): void {
@@ -414,7 +457,21 @@ check('config.php : jeton CSRF faux refusé (400)', runPage($pageDir, 'config.ph
 $page = runPage($pageDir, 'config.php', $post, ['csrf' => 'jeton-de-test', 'vhosts' => ['demo' => ['host' => 'pas valide', 'root' => '']]]);
 check('config.php : domaine invalide affiché, rien écrit', $page['status'] === 200
     && str_contains($page['body'], 'Nom de domaine invalide') && !is_file("$pageDir/vhosts.json") && !is_file("$pageDir/httpd-manager-vhosts.conf"));
+// vhosts.json that no longer passes the rules (MAN-29).
+writeTree($pageDir, ['vhosts.json' => (string) json_encode([
+    'demo' => ['host' => 'demo.localhost', 'root' => 'dist'], 'parti' => ['host' => 'parti.localhost', 'root' => ''],
+])]);
+$page = runPage($pageDir, 'config.php', $manager);
+check('config.php : ligne gardée avec sa raison (MAN-29)', str_contains($page['body'], 'value="demo.localhost"')
+    && str_contains($page['body'], 'Le dossier « dist »') && str_contains($page['body'], 'Vhosts à corriger'));
+check('config.php : projet disparu signalé (MAN-29)', str_contains($page['body'], 'parti (parti.localhost)'));
+file_put_contents("$pageDir/httpd-manager-vhosts.conf", renderConf(['demo' => ['host' => 'demo.localhost', 'root' => 'dist']]));
+$page = runPage($pageDir, 'index.php', $local);
+check('index.php : « enregistrez » et pas « redémarrez » (MAN-29)', str_contains($page['body'], 'et enregistrez') && !str_contains($page['body'], 'redémarrez Apache'));
+file_put_contents("$pageDir/vhosts.json", '{');
+check('config.php : vhosts.json illisible signalé (MAN-29)', str_contains(runPage($pageDir, 'config.php', $manager)['body'], 'est illisible'));
 removeTree($pageDir);
+removeTree($stateDir);
 
 section('Couverture : calcul et rapport (MAN-16)');
 $stats = coverageByFile(

@@ -79,6 +79,7 @@ $techs = array_count_values(array_column($projects, 'tech'));
 arsort($techs);
 
 $vhosts = loadVhosts();
+$state = vhostsState($vhosts);
 
 ?>
 <!doctype html>
@@ -107,7 +108,9 @@ $vhosts = loadVhosts();
     <?php if (!$cacheWritten): ?>
         <div class="banner error">Le résultat de l'analyse n'a pas pu être enregistré dans <?= h($cacheFile) ?> : elle sera refaite à chaque visite.</div>
     <?php endif; ?>
-    <?php if (!isApplied($vhosts)): ?>
+    <?php if ($state === 'save'): ?>
+        <div class="banner">La conf d'Apache ne correspond pas aux vhosts : ouvrez la page <a href="/manager/config.php">vhosts</a> et enregistrez.</div>
+    <?php elseif ($state === 'restart'): ?>
         <div class="banner">Les vhosts ont changé : redémarrez Apache (XAMPP Control Panel &rarr; Apache &rarr; Stop puis Start).</div>
     <?php endif; ?>
     <div class="toolbar">
