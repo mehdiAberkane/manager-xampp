@@ -77,6 +77,15 @@ foreach (['liste vide' => [], 'trois vhosts' => $vhosts] as $case => $list) {
         '/phpmyadmin/index.php' => true, '/server-info' => true, '/cgi-bin/x' => true, '/vhosts.json' => true, '/config.php/x' => true] as $path => $denied) {
         check("$case : manager.localhost$path " . ($denied ? 'refusé' : 'servi') . ' (MAN-24)', preg_match('#' . ($m[1] ?? '^$') . '#', $path) === (int) $denied);
     }
+    check(
+        "$case : le vhost par défaut refuse les noms étrangers (MAN-20)",
+        (bool) preg_match('/^(.*?)<\/VirtualHost>/s', $conf, $first)
+        && (bool) preg_match('/<If "%\{HTTP_HOST\} !~ m#([^#]+)#i">\s+Require all denied\s+<\/If>/', $first[1], $m),
+    );
+    foreach (['localhost' => true, 'LOCALHOST:80' => true, '127.0.0.1' => true, '[::1]:80' => true, '' => true, 'evil.example' => false,
+        'attacker.test:80' => false, 'localhost.evil.example' => false, '127.0.0.1.evil.example' => false, 'host.docker.internal' => false] as $name => $served) {
+        check("$case : Host « $name » " . ($served ? 'servi' : 'refusé') . ' (MAN-20)', preg_match('#' . ($m[1] ?? '^$') . '#i', $name) === (int) $served);
+    }
     check("$case : aucun Require all granted", !str_contains($conf, 'Require all granted'));
 }
 // Same list in .htaccess, which also covers http://localhost/manager/.

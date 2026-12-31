@@ -40,7 +40,7 @@ Une fois enregistré, la fiche du projet ouvre `http://<domaine>/` dans un nouve
 - Les vhosts sont stockés dans `manager/vhosts.json` (ignoré par git).
 - Le manager génère `apache/conf/extra/httpd-manager-vhosts.conf` et ajoute une fois pour toutes la ligne `IncludeOptional "conf/extra/httpd-manager-vhosts.conf"` à la fin de `httpd-vhosts.conf`.
 - Avant d'enregistrer, la conf est vérifiée avec `httpd.exe -t`. Si Apache la refuse, l'ancienne est remise en place et rien n'est modifié.
-- Un vhost `localhost` vers `htdocs` est toujours déclaré en premier, pour que http://localhost/ continue d'afficher le manager.
+- Un vhost `localhost` vers `htdocs` est toujours déclaré en premier, pour que http://localhost/ continue d'afficher le manager. Comme il répond à tout nom qu'aucun autre vhost ne déclare, il refuse (403) ceux qui ne sont pas `localhost`, `127.0.0.1` ou `[::1]` : un site malveillant ne peut pas atteindre `htdocs` ou phpMyAdmin en faisant pointer son domaine vers cette machine. Un outil en conteneur qui appelle Apache par `host.docker.internal` doit donc envoyer un en-tête `Host: localhost`.
 - Un vhost `manager.localhost` vers le dossier `manager` est toujours déclaré ensuite : c'est l'adresse de la page de configuration. Il ne sert que les quatre fichiers du manager : les alias que XAMPP pose pour tout le serveur (`/phpmyadmin`, `/cgi-bin`, `/licenses`…) y répondent 403.
 - **Apache doit être redémarré** pour prendre en compte les changements (XAMPP Control Panel → Apache → Stop puis Start). Un bandeau le rappelle tant que ce n'est pas fait : la conf générée pose une variable `MANAGER_VHOSTS` (hash de la conf) que la page compare à la conf enregistrée.
 

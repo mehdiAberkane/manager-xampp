@@ -15,7 +15,7 @@ const HOST_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0
 // La page de config a sa propre origine : un lab de htdocs (servi sur localhost) ne peut ni la lire ni la piloter.
 const MANAGER_HOST = 'manager.localhost';
 // À changer quand le gabarit de renderConf() change : le hash change aussi et le bandeau demande un redémarrage.
-const CONF_VERSION = '7';
+const CONF_VERSION = '8';
 
 function h(string $s): string
 {
@@ -271,6 +271,11 @@ function renderConf(array $vhosts): string
             SetEnv MANAGER_VHOSTS $hash
             SetEnv MANAGER_CONF_VERSION {$confVersion}
             $requireLocal
+            # Ce vhost répond à tout nom inconnu. Un site malveillant qui fait pointer son domaine vers 127.0.0.1
+            # (DNS rebinding) lirait sinon htdocs et phpMyAdmin : seuls les noms de cette machine sont servis.
+            <If "%{HTTP_HOST} !~ m#^((localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?)?$#i">
+                Require all denied
+            </If>
         </VirtualHost>
 
         # Page de config du manager, sur sa propre origine : les labs servis sur localhost ne peuvent pas la lire.
