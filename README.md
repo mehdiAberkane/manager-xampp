@@ -54,6 +54,7 @@ Une fois enregistré, la fiche du projet ouvre `http://<domaine>/` dans un nouve
 La page de configuration modifie la conf d'Apache, elle est donc :
 
 - servie sur **sa propre origine**, `manager.localhost` : les labs volontairement vulnérables de `htdocs`, servis sur `localhost`, ne peuvent pas la lire (ni son jeton CSRF), même avec une XSS ;
+- servie en HTTP seulement (port 80) : en HTTPS, le vhost de XAMPP sert tout `htdocs` quel que soit le nom demandé, donc les labs partageraient l'origine de la page. Elle y répond 403, comme partout où le vhost `manager.localhost` généré n'a pas posé sa variable `MANAGER_ORIGIN` ;
 - accessible uniquement depuis la machine (`127.0.0.1` / `::1`, `Require local`) et via son nom (protection contre le DNS rebinding) ;
 - protégée par un jeton CSRF, une session dédiée (`MANAGER_SESSID`, `HttpOnly`, `SameSite=Strict`) et un contrôle de `Origin` / `Sec-Fetch-Site` sur l'envoi du formulaire ;
 - envoyée avec une `Content-Security-Policy` stricte, `X-Frame-Options: DENY` et `X-Content-Type-Options: nosniff` ;
@@ -63,7 +64,7 @@ Le dossier `manager` ne sert sur le web que ses pages et leurs ressources : son 
 
 La conf générée ferme aussi `/server-info` et `/server-status` (ouverts par `httpd-info.conf` de XAMPP) sur tous les vhosts : ils montrent la conf chargée et les requêtes en cours à toute page de `localhost`, donc aux labs.
 
-À l'installation, tant qu'Apache n'a pas chargé `manager.localhost`, la page reste ouverte sur `http://localhost/manager/config.php` : enregistrez, redémarrez Apache, puis rouvrez-la.
+À l'installation, tant qu'Apache n'a pas chargé `manager.localhost`, la page reste ouverte sur `http://localhost/manager/config.php` jusqu'au premier enregistrement : enregistrez, redémarrez Apache, puis ouvrez http://manager.localhost/config.php.
 
 ## Comment c'est calculé
 

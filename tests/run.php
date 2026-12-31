@@ -67,6 +67,8 @@ foreach (['liste vide' => [], 'trois vhosts' => $vhosts] as $case => $list) {
         (bool) preg_match('#<LocationMatch "\^/server-\(status\|info\)">\s+Require all denied\s+</LocationMatch>.*<VirtualHost#s', $conf)
         && strpos($conf, '<LocationMatch') < strpos($conf, '<VirtualHost'),
     );
+    check("$case : seul manager.localhost pose MANAGER_ORIGIN (MAN-22)", substr_count($conf, 'SetEnv MANAGER_ORIGIN 1') === 1
+        && (bool) preg_match('/ServerName manager\.localhost(?:(?!<\/VirtualHost>).)*SetEnv MANAGER_ORIGIN 1/s', $conf));
     check("$case : aucun Require all granted", !str_contains($conf, 'Require all granted'));
 }
 $proxyHost = 'proxy.localhost';
@@ -289,7 +291,7 @@ check('index.php : Host étranger refusé (403)', runPage($pageDir, 'index.php',
 check('index.php : manager.localhost renvoie vers localhost (302)', runPage($pageDir, 'index.php', ['HTTP_HOST' => 'manager.localhost'] + $local)['status'] === 302);
 check('index.php : rafraîchir puis revenir en GET (303)', runPage($pageDir, 'index.php', ['REQUEST_METHOD' => 'POST'] + $local, ['refresh' => '1'])['status'] === 303);
 
-$manager = ['HTTP_HOST' => 'manager.localhost'] + $local;
+$manager = ['HTTP_HOST' => 'manager.localhost', 'MANAGER_ORIGIN' => '1'] + $local;
 $page = runPage($pageDir, 'config.php', $manager);
 check('config.php : formulaire avec les projets du htdocs de test', $page['status'] === 200
     && str_contains($page['body'], 'name="vhosts[demo][host]"') && str_contains($page['body'], 'jeton-de-test'));
@@ -300,6 +302,24 @@ check(
     runPage($pageDir, 'config.php', ['MANAGER_CONF_VERSION' => CONF_VERSION] + $local)['status'] === 302,
 );
 check('config.php : reste ouverte sur localhost avant le premier redémarrage', runPage($pageDir, 'config.php', $local)['status'] === 200);
+check('config.php : HTTPS refusé sur manager.localhost (MAN-22)', runPage($pageDir, 'config.php', ['HTTPS' => 'on'] + $manager)['status'] === 403);
+check('config.php : HTTPS refusé sur localhost (MAN-22)', runPage($pageDir, 'config.php', ['HTTPS' => 'on'] + $local)['status'] === 403);
+$shared = ['HTTP_HOST' => 'manager.localhost'] + $local;
+check('config.php : manager.localhost servi par un autre vhost refusé (MAN-22)', runPage($pageDir, 'config.php', $shared)['status'] === 403);
+check(
+    'config.php : ouverte sur le vhost manager.localhost d\'une conf plus ancienne (MAN-22)',
+    runPage($pageDir, 'config.php', ['MANAGER_VHOSTS' => 'abc'] + $shared)['status'] === 200,
+);
+check(
+    'config.php : fermée sur manager.localhost si c\'est le vhost par défaut qui répond (MAN-22)',
+    runPage($pageDir, 'config.php', ['MANAGER_VHOSTS' => 'abc', 'MANAGER_CONF_VERSION' => '6'] + $shared)['status'] === 403,
+);
+writeTree($pageDir, ['httpd-manager-vhosts.conf' => renderConf([]), 'httpd-vhosts.conf' => VHOSTS_INCLUDE . "\n"]);
+$page = runPage($pageDir, 'config.php', $local);
+check('config.php : fermée sur localhost une fois la conf enregistrée (MAN-22)', $page['status'] === 403 && str_contains($page['body'], 'redémarrez Apache'));
+$page = runPage($pageDir, 'config.php', $shared);
+check('config.php : manager.localhost pas encore chargé (MAN-22)', $page['status'] === 403 && str_contains($page['body'], 'redémarrez-le'));
+unlink("$pageDir/httpd-manager-vhosts.conf");
 $post = ['REQUEST_METHOD' => 'POST'] + $manager;
 check(
     'config.php : envoi depuis un lab refusé (403)',

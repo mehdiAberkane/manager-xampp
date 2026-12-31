@@ -15,7 +15,7 @@ const HOST_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0
 // La page de config a sa propre origine : un lab de htdocs (servi sur localhost) ne peut ni la lire ni la piloter.
 const MANAGER_HOST = 'manager.localhost';
 // À changer quand le gabarit de renderConf() change : le hash change aussi et le bandeau demande un redémarrage.
-const CONF_VERSION = '5';
+const CONF_VERSION = '6';
 
 function h(string $s): string
 {
@@ -46,6 +46,62 @@ function isSameOriginRequest(): bool
     $fetchSite = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? null;
     return ($origin === null || $origin === 'http://' . ($_SERVER['HTTP_HOST'] ?? ''))
         && ($fetchSite === null || $fetchSite === 'same-origin');
+}
+
+// Any TLS request: the only 443 vhost of XAMPP serves the whole htdocs, whatever the host name.
+function isHttps(): bool
+{
+    return !in_array(strtolower((string) ($_SERVER['HTTPS'] ?? '')), ['', 'off'], true)
+        || ($_SERVER['REQUEST_SCHEME'] ?? '') === 'https';
+}
+
+// The conf on disk already declares manager.localhost: Apache only has to be restarted.
+function isManagerVhostDeclared(): bool
+{
+    return is_file(VHOSTS_CONF)
+        && preg_match('/^\s*ServerName ' . preg_quote(MANAGER_HOST, '/') . '\s*$/m', (string) file_get_contents(VHOSTS_CONF))
+        && isIncludeActive((string) @file_get_contents(VHOSTS_INCLUDE_IN));
+}
+
+/**
+ * Who may open the config page. It must only be shown on an origin that the labs do not share: the
+ * manager.localhost vhost of the generated conf, recognised by the MANAGER_ORIGIN variable it sets.
+ *
+ * status: 200 (shown), 302 (text is the address to go to), 403 (text is the reason).
+ *
+ * @return array{status: int, text: string}
+ */
+function configPageAccess(): array
+{
+    $managerUrl = 'http://' . MANAGER_HOST . '/config.php';
+    $onLocalhost = isLocalhostName(requestHost());
+    if (!isLocalClient() || (!$onLocalhost && requestHost() !== MANAGER_HOST)) {
+        return ['status' => 403, 'text' => "Accessible uniquement depuis $managerUrl"];
+    }
+    // En HTTPS, les labs sont servis sur la même origine que cette page, même sous le nom manager.localhost.
+    if (isHttps()) {
+        return ['status' => 403, 'text' => "Pas de HTTPS pour cette page : ouvrez $managerUrl"];
+    }
+    // Only the default vhost sets MANAGER_CONF_VERSION, since the version that added manager.localhost.
+    $defaultVhostLoaded = isset($_SERVER['MANAGER_CONF_VERSION']);
+    if ($onLocalhost) {
+        if ($defaultVhostLoaded) {
+            return ['status' => 302, 'text' => $managerUrl];
+        }
+        // Installation neuve : la page reste ouverte sur localhost le temps d'enregistrer une première fois,
+        // sinon on ne pourrait jamais générer manager.localhost.
+        return isManagerVhostDeclared()
+            ? ['status' => 403, 'text' => "La configuration est enregistrée : redémarrez Apache, puis ouvrez $managerUrl"]
+            : ['status' => 200, 'text' => ''];
+    }
+    // Confs generated before version 6 do not set MANAGER_ORIGIN: there, MANAGER_VHOSTS without the variable of the
+    // default vhost can only come from the manager.localhost vhost.
+    if (isset($_SERVER['MANAGER_ORIGIN']) || (isset($_SERVER['MANAGER_VHOSTS']) && !$defaultVhostLoaded)) {
+        return ['status' => 200, 'text' => ''];
+    }
+    return ['status' => 403, 'text' => isManagerVhostDeclared()
+        ? "Apache n'a pas encore chargé " . MANAGER_HOST . ' : redémarrez-le, puis rechargez cette page.'
+        : 'Apache ne connaît pas encore ' . MANAGER_HOST . ' : ouvrez http://localhost/manager/config.php'];
 }
 
 function projectNames(): array
@@ -215,6 +271,7 @@ function renderConf(array $vhosts): string
             DocumentRoot "$htdocs/manager"
             DirectoryIndex config.php
             SetEnv MANAGER_VHOSTS $hash
+            SetEnv MANAGER_ORIGIN 1
             $requireLocal
         </VirtualHost>
 
