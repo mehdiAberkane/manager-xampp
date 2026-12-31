@@ -148,11 +148,13 @@ function isInsideProject(string $project, string $root): bool
         && str_starts_with($target . DIRECTORY_SEPARATOR, $base . DIRECTORY_SEPARATOR);
 }
 
+// « $ » is refused: Apache replaces ${NAME} in its conf by the value of an environment variable, which the redirect
+// would then give away.
 function validUrl(string $url): bool
 {
     $parts = parse_url($url);
     return $parts !== false && in_array($parts['scheme'] ?? '', ['http', 'https'], true) && ($parts['host'] ?? '') !== ''
-        && !preg_match('/[\s"<>\\\\]/', $url);
+        && !preg_match('/[\s"<>\\\\$\x00-\x1f\x7f]/', $url);
 }
 
 function suggestedHost(string $project): string
@@ -202,6 +204,12 @@ function validateVhosts(array $input, array $projects): array
             $errors[$project] = 'Nom de domaine invalide (ex. ' . suggestedHost($project) . ').';
         } elseif ($host === 'localhost' || $host === MANAGER_HOST || isset($usedHosts[$host])) {
             $errors[$project] = "« $host » est déjà utilisé.";
+        } elseif (str_ends_with($host, '.' . MANAGER_HOST)) {
+            // Un site servi sous ce nom pourrait poser des cookies pour la page de config.
+            $errors[$project] = 'Les domaines en .' . MANAGER_HOST . ' sont réservés.';
+        } elseif (str_contains((string) $project, '${')) {
+            // Le nom du dossier finit dans DocumentRoot : Apache y remplacerait ${NOM} par une de ses variables.
+            $errors[$project] = 'Le nom du dossier contient « ${ », qu\'Apache interprète : renommez-le.';
         } elseif ($root !== '' && (!preg_match('#^[\w .-]+(/[\w .-]+)*$#u', $root)
                 || in_array('..', explode('/', $root), true) || !isInsideProject($project, $root))) {
             $errors[$project] = "Le dossier « $root » n'existe pas dans le projet.";
