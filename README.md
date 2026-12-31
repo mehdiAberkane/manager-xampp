@@ -41,7 +41,7 @@ Une fois enregistré, la fiche du projet ouvre `http://<domaine>/` dans un nouve
 - Le manager génère `apache/conf/extra/httpd-manager-vhosts.conf` et ajoute une fois pour toutes la ligne `IncludeOptional "conf/extra/httpd-manager-vhosts.conf"` à la fin de `httpd-vhosts.conf`.
 - Avant d'enregistrer, la conf est vérifiée avec `httpd.exe -t`. Si Apache la refuse, l'ancienne est remise en place et rien n'est modifié.
 - Un vhost `localhost` vers `htdocs` est toujours déclaré en premier, pour que http://localhost/ continue d'afficher le manager.
-- Un vhost `manager.localhost` vers le seul dossier `manager` est toujours déclaré ensuite : c'est l'adresse de la page de configuration.
+- Un vhost `manager.localhost` vers le dossier `manager` est toujours déclaré ensuite : c'est l'adresse de la page de configuration. Il ne sert que les quatre fichiers du manager : les alias que XAMPP pose pour tout le serveur (`/phpmyadmin`, `/cgi-bin`, `/licenses`…) y répondent 403.
 - **Apache doit être redémarré** pour prendre en compte les changements (XAMPP Control Panel → Apache → Stop puis Start). Un bandeau le rappelle tant que ce n'est pas fait : la conf générée pose une variable `MANAGER_VHOSTS` (hash de la conf) que la page compare à la conf enregistrée.
 
 ### Domaines
@@ -53,14 +53,14 @@ Une fois enregistré, la fiche du projet ouvre `http://<domaine>/` dans un nouve
 
 La page de configuration modifie la conf d'Apache, elle est donc :
 
-- servie sur **sa propre origine**, `manager.localhost` : les labs volontairement vulnérables de `htdocs`, servis sur `localhost`, ne peuvent pas la lire (ni son jeton CSRF), même avec une XSS ;
+- servie sur **sa propre origine**, `manager.localhost`, que rien d'autre ne partage (ni les labs, ni phpMyAdmin) : les labs volontairement vulnérables de `htdocs`, servis sur `localhost`, ne peuvent pas la lire (ni son jeton CSRF), même avec une XSS ;
 - servie en HTTP seulement (port 80) : en HTTPS, le vhost de XAMPP sert tout `htdocs` quel que soit le nom demandé, donc les labs partageraient l'origine de la page. Elle y répond 403, comme partout où le vhost `manager.localhost` généré n'a pas posé sa variable `MANAGER_ORIGIN` ;
 - accessible uniquement depuis la machine (`127.0.0.1` / `::1`, `Require local`) et via son nom (protection contre le DNS rebinding) ;
 - protégée par un jeton CSRF, une session dédiée (`MANAGER_SESSID`, `HttpOnly`, `SameSite=Strict`) et un contrôle de `Origin` / `Sec-Fetch-Site` sur l'envoi du formulaire ;
 - envoyée avec une `Content-Security-Policy` stricte, `X-Frame-Options: DENY` et `X-Content-Type-Options: nosniff` ;
 - limitée aux dossiers existants de `htdocs`, avec des noms de domaine et des dossiers web validés.
 
-Le dossier `manager` ne sert sur le web que ses pages et leurs ressources : son `.htaccess` refuse `vhosts.json` (projets, domaines, ports internes), `vhosts.php` et `scan.php` (inclus par les pages, jamais appelés), les fichiers cachés (`.php-cs-fixer.dist.php`…), les `.md`, `.neon` et `.yml`, et `tests/` a le sien.
+Le dossier `manager` ne sert sur le web que ses pages et leurs ressources : son `.htaccess` n'autorise que `index.php`, `config.php`, `style.css` et `favicon.svg`. Tout autre fichier est refusé d'office, comme `vhosts.json` (projets, domaines, ports internes) ou une copie oubliée. `tests/` a le sien.
 
 La conf générée ferme aussi `/server-info` et `/server-status` (ouverts par `httpd-info.conf` de XAMPP) sur tous les vhosts : ils montrent la conf chargée et les requêtes en cours à toute page de `localhost`, donc aux labs.
 

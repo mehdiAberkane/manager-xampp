@@ -1,10 +1,11 @@
 # Le manager ne sert que ses pages (index.php, config.php) et leurs ressources (style.css, favicon.svg).
-# Le reste du dépôt n'a rien à faire sur le web : vhosts.json révèle les projets et leurs ports internes.
+# Le reste du dépôt n'a rien à faire sur le web : vhosts.json révèle les projets et leurs ports internes, vhosts.php
+# et scan.php sont inclus par les pages, jamais appelés. C'est une liste d'autorisation : une copie oubliée
+# (vhosts.json.bak, un fichier temporaire mgr*.tmp) ou un nouveau fichier est refusé d'office.
 # Refuser ici vaut pour localhost/manager/ comme pour manager.localhost. Les règles portent sur le fichier
 # lui-même (pas sur l'URL), donc la casse ou un point final ajouté sous Windows ne les contournent pas.
-# Les fichiers cachés (.php-cs-fixer.dist.php, .gitattributes...) sont des outils de développement.
-# vhosts.php et scan.php ne font que déclarer des fonctions : ils sont inclus par les pages, jamais appelés.
+# Le nom vide et « manager » sont ceux du dossier lui-même (/manager/, et /manager qui y redirige).
 # Le dossier tests/ a son propre .htaccess.
-<FilesMatch "^(vhosts\.(json|php)|scan\.php|\..+|.+\.(md|neon|ya?ml))$">
+<FilesMatch "^(?!(index\.php|config\.php|style\.css|favicon\.svg|manager)?$)">
     Require all denied
 </FilesMatch>

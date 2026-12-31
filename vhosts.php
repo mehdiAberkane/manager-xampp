@@ -15,7 +15,7 @@ const HOST_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0
 // La page de config a sa propre origine : un lab de htdocs (servi sur localhost) ne peut ni la lire ni la piloter.
 const MANAGER_HOST = 'manager.localhost';
 // À changer quand le gabarit de renderConf() change : le hash change aussi et le bandeau demande un redémarrage.
-const CONF_VERSION = '6';
+const CONF_VERSION = '7';
 
 function h(string $s): string
 {
@@ -272,6 +272,11 @@ function renderConf(array $vhosts): string
             DirectoryIndex config.php
             SetEnv MANAGER_VHOSTS $hash
             SetEnv MANAGER_ORIGIN 1
+            # Rien d'autre que les fichiers du manager : phpMyAdmin et les autres alias de XAMPP, posés au niveau
+            # serveur, partageraient sinon l'origine de la page de config.
+            <LocationMatch "^/(?!(config\.php|index\.php|style\.css|favicon\.svg)?$)">
+                Require all denied
+            </LocationMatch>
             $requireLocal
         </VirtualHost>
 
