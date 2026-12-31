@@ -283,6 +283,11 @@ function isValidCache(mixed $cache): bool
         || !is_array($cache['projects'] ?? null) || !is_array($cache['versions'] ?? null)) {
         return false;
     }
+    // Une date dans le futur (horloge reculée) figerait la page et « rafraîchir » jusqu'à cette date.
+    // Une version qui n'est pas une chaîne ferait planter l'affichage.
+    if ($cache['at'] > time() || $cache['versions'] !== array_filter($cache['versions'], 'is_string')) {
+        return false;
+    }
     foreach ($cache['projects'] as $p) {
         if (!is_array($p) || !is_string($p['name'] ?? null) || !is_string($p['tech'] ?? null)
             || !is_int($p['mtime'] ?? null) || !is_int($p['files'] ?? null) || !is_bool($p['truncated'] ?? null)
