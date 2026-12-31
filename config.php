@@ -32,8 +32,13 @@ session_start();
 $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
 
 $projects = projectNames();
-$vhosts = loadVhosts();
-$form = $vhosts;
+$read = readVhosts();
+$vhosts = $read['vhosts'];
+// Une entrée écartée garde sa ligne remplie, avec sa raison : une ligne vide l'effacerait au prochain enregistrement.
+$editable = array_filter($read['rejected'], fn(array $r): bool => $r['exists']);
+$gone = array_diff_key($read['rejected'], $editable);
+$form = $vhosts + array_map(fn(array $r): array => $r['entry'], $editable);
+$rowErrors = array_map(fn(array $r): string => ucfirst($r['reason']), $editable);
 $errors = [];
 $message = $_SESSION['flash'] ?? null;
 unset($_SESSION['flash']);
@@ -54,7 +59,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = ['error', $result['text']];
     }
     $form = $result['form'];
+    $rowErrors = $errors;
 }
+$state = vhostsState($vhosts);
 ?>
 <!doctype html>
 <html lang="fr">
@@ -76,8 +83,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php endif; ?>
     <?php if ($errors): ?>
         <div class="banner error">Certaines lignes sont invalides, rien n'a été enregistré.</div>
-    <?php elseif (!isApplied($vhosts)): ?>
+    <?php elseif ($state === 'save'): ?>
+        <div class="banner">La conf d'Apache ne correspond pas aux vhosts ci-dessous : vérifiez-les, puis enregistrez.</div>
+    <?php elseif ($state === 'restart'): ?>
         <div class="banner">Redémarrez Apache pour appliquer les changements : XAMPP Control Panel &rarr; Apache &rarr; Stop puis Start.</div>
+    <?php endif; ?>
+    <?php if ($read['unreadable']): ?>
+        <div class="banner error">Le fichier <?= h(basename(VHOSTS_FILE)) ?> est illisible : ses vhosts ne peuvent pas être affichés. Réparez-le à la main,
+            ou enregistrez pour repartir de zéro (une copie datée est gardée à côté).</div>
+    <?php endif; ?>
+    <?php if ($editable && !$errors): ?>
+        <div class="banner error">Vhosts à corriger (leur ligne en donne la raison) : <?= h(implode(', ', array_keys($editable))) ?>.</div>
+    <?php endif; ?>
+    <?php if ($gone): ?>
+        <div class="banner">Vhosts dont le dossier n'existe plus, retirés au prochain enregistrement (une copie datée est gardée) :
+            <?= h(implode(', ', array_map(fn($name): string => $name . ' (' . vhostField($gone[$name]['entry'], 'host') . ')', array_keys($gone)))) ?>.</div>
     <?php endif; ?>
     <?php if ($onLocalhost): ?>
         <div class="banner">Cette page doit passer sur sa propre adresse, <?= h($managerUrl) ?>, pour être isolée des labs de htdocs.
@@ -102,10 +122,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </thead>
         <tbody>
         <?php foreach ($projects as $project):
-            $host = (string) ($form[$project]['host'] ?? '');
-            $root = (string) ($form[$project]['root'] ?? '');
-            $port = (string) ($form[$project]['port'] ?? '');
-            $url = (string) ($form[$project]['url'] ?? '');
+            $entry = is_array($form[$project] ?? null) ? $form[$project] : [];
+            $host = vhostField($entry, 'host');
+            $root = vhostField($entry, 'root');
+            $port = vhostField($entry, 'port');
+            $url = vhostField($entry, 'url');
             $saved = $vhosts[$project] ?? null;
             $field = 'vhosts[' . h($project) . ']';
             ?>
@@ -114,12 +135,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <td>
                     <input type="text" name="<?= $field ?>[host]" value="<?= h($host) ?>"
                            placeholder="<?= h(suggestedHost($project)) ?>" spellcheck="false" autocomplete="off">
-                    <?php if (isset($errors[$project])): ?>
-                        <div class="hint error"><?= h($errors[$project]) ?></div>
+                    <?php if (isset($rowErrors[$project])): ?>
+                        <div class="hint error"><?= h($rowErrors[$project]) ?></div>
                     <?php elseif ($saved && needsHostsEntry($saved['host'])): ?>
                         <div class="hint warn">À ajouter dans le fichier hosts : 127.0.0.1 <?= h($saved['host']) ?></div>
                     <?php endif; ?>
-                    <?php if (!isset($errors[$project])): ?>
+                    <?php if (!isset($rowErrors[$project])): ?>
                         <!-- Toujours présent, affiché seulement quand le domaine est vide (voir le script plus bas). -->
                         <button type="button" class="link-btn suggest" <?= $host !== '' ? 'hidden' : '' ?>
                                 data-root="<?= is_dir(ROOT . "/$project/public") ? 'public' : '' ?>">Utiliser <?= h(suggestedHost($project)) ?></button>

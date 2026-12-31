@@ -31,6 +31,7 @@ input[type=search] { flex: 1; min-width: 200px; }
     border: 1px solid var(--border); border-left: 4px solid var(--warn); background: var(--card);
     border-radius: 8px; padding: 10px 14px; margin: 0 0 14px; white-space: pre-line;
 }
+.banner a { color: var(--accent); }
 .banner.ok { border-left-color: var(--ok); }
 .banner.error { border-left-color: var(--error); }
 

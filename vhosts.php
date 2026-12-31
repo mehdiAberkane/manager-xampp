@@ -118,17 +118,49 @@ function projectNames(): array
 
 function loadVhosts(): array
 {
-    $raw = is_file(VHOSTS_FILE) ? json_decode((string) file_get_contents(VHOSTS_FILE), true) : [];
-    return sanitizeVhosts(is_array($raw) ? $raw : [], projectNames());
+    return readVhosts()['vhosts'];
 }
 
-// vhosts.json est relu à chaque page puis sert à écrire la conf d'Apache et des liens : une entrée modifiée à la
-// main (ou d'un projet supprimé) repasse par les mêmes règles que le formulaire, et est ignorée si elle les viole.
-function sanitizeVhosts(array $raw, array $projects): array
+/**
+ * vhosts.json with what had to be left out of it, so that the pages can say it instead of dropping it silently.
+ *
+ * @return array{vhosts: array<mixed>, rejected: array<mixed>, unreadable: bool} rejected: see inspectVhosts()
+ */
+function readVhosts(): array
+{
+    $raw = is_file(VHOSTS_FILE) ? json_decode((string) file_get_contents(VHOSTS_FILE), true) : [];
+    return inspectVhosts(is_array($raw) ? $raw : [], projectNames()) + ['unreadable' => !is_array($raw)];
+}
+
+/**
+ * vhosts.json est relu à chaque page puis sert à écrire la conf d'Apache et des liens : une entrée modifiée à la
+ * main (ou d'un projet supprimé) repasse par les mêmes règles que le formulaire, et est écartée si elle les viole.
+ *
+ * @return array{vhosts: array<mixed>, rejected: array<mixed>} rejected: project => [reason, entry, exists (its folder)]
+ */
+function inspectVhosts(array $raw, array $projects): array
 {
     $entries = array_filter($raw, 'is_array');
     [$vhosts, $errors] = validateVhosts($entries, array_values(array_intersect($projects, array_keys($entries))));
-    return array_diff_key($vhosts, $errors);
+    $rejected = [];
+    foreach ($raw as $project => $entry) {
+        $exists = in_array((string) $project, $projects, true);
+        $reason = match (true) {
+            !$exists => 'le dossier du projet n\'existe plus (supprimé ou renommé)',
+            !is_array($entry) => 'entrée illisible',
+            default => $errors[$project] ?? null,
+        };
+        if ($reason !== null) {
+            $rejected[$project] = ['reason' => $reason, 'entry' => is_array($entry) ? $entry : [], 'exists' => $exists];
+        }
+    }
+    return ['vhosts' => array_diff_key($vhosts, $errors), 'rejected' => $rejected];
+}
+
+// Champ d'une entrée du formulaire ou de vhosts.json : une valeur imbriquée (fichier retouché) compte comme vide.
+function vhostField(array $entry, string $key): string
+{
+    return is_scalar($entry[$key] ?? null) ? (string) $entry[$key] : '';
 }
 
 // Le lien direct, quand il est donné, mène au projet là où il tourne vraiment (ex. un conteneur Docker en HTTPS).
@@ -193,10 +225,11 @@ function validateVhosts(array $input, array $projects): array
     $usedHosts = [];
 
     foreach ($projects as $project) {
-        $host = strtolower(trim((string) ($input[$project]['host'] ?? '')));
-        $root = trim(str_replace('\\', '/', (string) ($input[$project]['root'] ?? '')), " /");
-        $port = trim((string) ($input[$project]['port'] ?? ''));
-        $url = trim((string) ($input[$project]['url'] ?? ''));
+        $entry = is_array($input[$project] ?? null) ? $input[$project] : [];
+        $host = strtolower(trim(vhostField($entry, 'host')));
+        $root = trim(str_replace('\\', '/', vhostField($entry, 'root')), " /");
+        $port = trim(vhostField($entry, 'port'));
+        $url = trim(vhostField($entry, 'url'));
         if ($host === '') {
             continue;
         }
@@ -233,12 +266,35 @@ function configHash(array $vhosts): string
     return substr(sha1(CONF_VERSION . json_encode($vhosts)), 0, 12);
 }
 
-// Apache expose le hash de la conf chargée via SetEnv : s'il diffère, Apache n'a pas été redémarré.
-// Tant que la conf n'a jamais été générée (installation neuve), Apache ne pose pas la variable.
-function isApplied(array $vhosts): bool
+/**
+ * What is left to do for the vhosts to be the ones Apache serves:
+ *  - 'save': the generated conf is not the one of these vhosts (vhosts.json edited by hand, entry left out, new
+ *    version of the manager). Restarting Apache would change nothing;
+ *  - 'restart': the conf is right, but Apache has loaded another one (it exposes its hash with SetEnv);
+ *  - 'ok': nothing. Also the case of a new installation, with neither vhosts nor conf.
+ */
+function vhostsState(array $vhosts): string
 {
-    $expected = is_file(VHOSTS_CONF) ? configHash($vhosts) : '';
-    return ($_SERVER['MANAGER_VHOSTS'] ?? '') === $expected;
+    $loaded = $_SERVER['MANAGER_VHOSTS'] ?? '';
+    if (!is_file(VHOSTS_CONF)) {
+        return $vhosts || $loaded !== '' ? 'save' : 'ok';
+    }
+    preg_match('/^\s*SetEnv MANAGER_VHOSTS (\w+)/m', (string) file_get_contents(VHOSTS_CONF), $m);
+    $written = $m[1] ?? '';
+    return match (true) {
+        $written !== configHash($vhosts) => 'save',
+        $written !== $loaded => 'restart',
+        default => 'ok',
+    };
+}
+
+// Garde une copie datée de vhosts.json quand l'enregistrement en perdrait une partie (fichier illisible, entrées
+// écartées). Rend false si la copie échoue : il ne faut alors pas l'écraser.
+function keepDamagedVhosts(): bool
+{
+    $read = readVhosts();
+    return (!$read['unreadable'] && !$read['rejected'])
+        || @copy(VHOSTS_FILE, VHOSTS_FILE . '.' . date('Ymd-His') . '.bak');
 }
 
 function renderConf(array $vhosts): string
@@ -439,9 +495,16 @@ function handleConfigPost(array $post, string $csrf, array $projects, callable $
     return ['status' => 200, 'text' => $error, 'errors' => [], 'form' => $input];
 }
 
-/** Écrit la conf Apache et vhosts.json. Retourne un message d'erreur, ou null si tout s'est bien passé. */
-function saveVhosts(array $vhosts): ?string
+/**
+ * Écrit la conf Apache et vhosts.json. Retourne un message d'erreur, ou null si tout s'est bien passé.
+ *
+ * @param (callable(): array{0: bool, 1: string})|null $check replaces testApacheConfig() in the tests
+ */
+function saveVhosts(array $vhosts, ?callable $check = null): ?string
 {
+    if (!keepDamagedVhosts()) {
+        return 'Impossible de garder une copie de ' . VHOSTS_FILE . ", rien n'a été modifié.";
+    }
     $includer = (string) @file_get_contents(VHOSTS_INCLUDE_IN);
     if (!isIncludeActive($includer)
         && @file_put_contents(VHOSTS_INCLUDE_IN, "\n# Vhosts gérés par htdocs manager\n" . VHOSTS_INCLUDE . "\n", FILE_APPEND) === false) {
@@ -454,7 +517,7 @@ function saveVhosts(array $vhosts): ?string
     }
 
     // On ne garde la nouvelle conf que si Apache l'accepte, sinon il refuserait de redémarrer.
-    [$ok, $output] = testApacheConfig();
+    [$ok, $output] = ($check ?? testApacheConfig(...))();
     if (!$ok) {
         restoreFile(VHOSTS_CONF, $previous);
         return "Apache refuse la configuration, rien n'a été modifié :\n$output";
