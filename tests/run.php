@@ -224,8 +224,10 @@ $read = readVhosts();
 check('dossier web disparu : entrée écartée avec sa raison', array_keys($read['vhosts']) === ['ok'] && str_contains($read['rejected']['spa']['reason'], '« dist »')
     && $read['rejected']['spa']['entry'] === $two['spa']);
 check('dossier web disparu : « enregistrez », pas « redémarrez »', $state(configHash($two)) === 'save');
-check('enregistrer sans lui garde une copie', saveVhosts(['ok' => $two['ok']], $accept) === null
-    && count($copies = glob(VHOSTS_FILE . '.*.bak') ?: []) === 1 && json_decode((string) file_get_contents($copies[0]), true) === $two);
+$error = saveVhosts(['ok' => $two['ok']], $accept);
+$copies = glob(VHOSTS_FILE . '.*.bak') ?: [];
+check('enregistrer sans lui garde une copie', $error === null && count($copies) === 1
+    && json_decode((string) file_get_contents($copies[0]), true) === $two);
 array_map('unlink', $copies);
 file_put_contents(VHOSTS_FILE, '{"ok": {');
 check('vhosts.json illisible : signalé', readVhosts()['unreadable'] && $state(configHash($two)) === 'save');
