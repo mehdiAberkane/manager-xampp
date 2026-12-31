@@ -61,6 +61,8 @@ La page de configuration modifie la conf d'Apache, elle est donc :
 
 Le dossier `manager` ne sert sur le web que ses pages et leurs ressources : son `.htaccess` refuse `vhosts.json` (projets, domaines, ports internes), `vhosts.php` et `scan.php` (inclus par les pages, jamais appelés), les fichiers cachés (`.php-cs-fixer.dist.php`…), les `.md`, `.neon` et `.yml`, et `tests/` a le sien.
 
+La conf générée ferme aussi `/server-info` et `/server-status` (ouverts par `httpd-info.conf` de XAMPP) sur tous les vhosts : ils montrent la conf chargée et les requêtes en cours à toute page de `localhost`, donc aux labs.
+
 À l'installation, tant qu'Apache n'a pas chargé `manager.localhost`, la page reste ouverte sur `http://localhost/manager/config.php` : enregistrez, redémarrez Apache, puis rouvrez-la.
 
 ## Comment c'est calculé

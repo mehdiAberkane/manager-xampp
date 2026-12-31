@@ -15,7 +15,7 @@ const HOST_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0
 // La page de config a sa propre origine : un lab de htdocs (servi sur localhost) ne peut ni la lire ni la piloter.
 const MANAGER_HOST = 'manager.localhost';
 // À changer quand le gabarit de renderConf() change : le hash change aussi et le bandeau demande un redémarrage.
-const CONF_VERSION = '4';
+const CONF_VERSION = '5';
 
 function h(string $s): string
 {
@@ -193,6 +193,12 @@ function renderConf(array $vhosts): string
     $requireLocal = "<Location \"/\">\n        AuthMerging And\n        Require local\n    </Location>";
     $conf = <<<CONF
         # Généré par htdocs manager (manager/config.php) : ne pas modifier à la main.
+
+        # Pages de mod_info et mod_status (httpd-info.conf) : elles montrent cette conf et les requêtes en cours à
+        # toute page de localhost, donc aux labs. Fermées ici pour tous les vhosts, ceux écrits à la main compris.
+        <LocationMatch "^/server-(status|info)">
+            Require all denied
+        </LocationMatch>
 
         # Vhost par défaut (le premier déclaré) : garde http://localhost/ sur htdocs.
         <VirtualHost *:80>
