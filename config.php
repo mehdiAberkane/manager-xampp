@@ -14,19 +14,15 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 
 $managerUrl = 'http://' . MANAGER_HOST . '/config.php';
-$hostHeader = requestHost();
-$onLocalhost = isLocalhostName($hostHeader);
-if (!isLocalClient() || (!$onLocalhost && $hostHeader !== MANAGER_HOST)) {
-    http_response_code(403);
-    exit("Accessible uniquement depuis $managerUrl");
-}
-// Dès qu'Apache a chargé une conf qui déclare manager.localhost, localhost renvoie vers elle. Avant
-// (installation neuve, ou conf d'une version précédente), la page reste ouverte sur localhost le temps
-// d'enregistrer et de redémarrer Apache : sinon on ne pourrait jamais générer manager.localhost.
-$managerVhostLoaded = (int) ($_SERVER['MANAGER_CONF_VERSION'] ?? 0) >= (int) CONF_VERSION;
-if ($onLocalhost && $managerVhostLoaded) {
-    header("Location: $managerUrl", true, 302);
+$onLocalhost = isLocalhostName(requestHost());
+$access = configPageAccess();
+if ($access['status'] === 302) {
+    header('Location: ' . $access['text'], true, 302);
     exit;
+}
+if ($access['status'] !== 200) {
+    http_response_code($access['status']);
+    exit($access['text']);
 }
 
 ini_set('session.use_strict_mode', '1');
