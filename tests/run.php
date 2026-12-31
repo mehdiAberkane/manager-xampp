@@ -120,6 +120,12 @@ check('port hors plage refusé', $errorFor(['host' => 'p.localhost', 'port' => '
 check('port valide accepté', $errorFor(['host' => 'p.localhost', 'port' => '18080']) === null);
 check('lien javascript: refusé', $errorFor(['host' => 'p.localhost', 'url' => 'javascript:alert(1)']) !== null);
 check('lien et port ensemble refusés', $errorFor(['host' => 'p.localhost', 'url' => 'https://p.localhost/', 'port' => '18080']) !== null);
+check('lien avec ${…} refusé : Apache y mettrait une variable (MAN-25)', $errorFor(['host' => 'p.localhost', 'url' => 'https://p.localhost/${PATH}']) !== null);
+check('lien avec un octet nul refusé (MAN-25)', $errorFor(['host' => 'p.localhost', 'url' => "https://p.localhost/a\x00b"]) !== null);
+check('lien avec requête et ancre accepté', $errorFor(['host' => 'p.localhost', 'url' => 'https://p.localhost:8443/a%20b?x=1&y=2#z']) === null);
+check('sous-domaine de manager.localhost refusé (MAN-25)', $errorFor(['host' => 'x.' . MANAGER_HOST]) !== null);
+[, $errors] = validateVhosts(['a${PATH}' => ['host' => 'a.localhost']], ['a${PATH}']);
+check('dossier dont le nom contient ${ refusé (MAN-25)', isset($errors['a${PATH}']));
 [, $dup] = validateVhosts(['a' => ['host' => 'x.localhost'], 'b' => ['host' => 'x.localhost']], ['a', 'b']);
 check('domaine en double refusé', isset($dup['b']));
 
